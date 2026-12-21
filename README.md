@@ -39,8 +39,16 @@ It opens on **http://localhost:8001** (Autism Activities uses 8000, so both can 
 
 To stop it, press **Ctrl + C** or run `npm stop`.
 
-## Put it online
-It's static files only, so you can use the same free hosts as Autism Activities (Netlify Drop, GitHub Pages, Cloudflare Pages). Drag the whole `Pre-KG Activities` folder onto https://app.netlify.com/drop.
+## Online
+Live at **https://himansh-goswami.pages.dev** (Cloudflare Pages, connected to the GitHub repo
+`reachmgoswami/himansh-goswami`). Every push to `main` redeploys it automatically.
+
+## Login (live site)
+The live site asks for a username and password before anything loads. The check runs on Cloudflare
+(`functions/_middleware.js`); the username and password are NOT in the code. Set them in Cloudflare:
+Workers & Pages → himansh-goswami → Settings → Variables and Secrets → add `APP_USERNAME` (Text) and
+`APP_PASSWORD` (Secret), for Production. Then redeploy (Deployments → ⋯ → Retry deployment).
+To change the password later, edit `APP_PASSWORD` and redeploy. The local `npm start` version has no login.
 
 ## Good to know
 - Progress is saved on the device and browser he uses. Use *Download backup* / *Load backup* to move it.
