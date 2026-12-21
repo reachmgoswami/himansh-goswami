@@ -1,0 +1,1180 @@
+/* Pre-KG Activities: a playful daily learning time for a 5-year-old.
+   Everything is read aloud, answers are big picture tiles, and he earns stickers.
+   No accounts, no server: progress is saved in this browser (localStorage). */
+
+const STORE_KEY = "preKG.v1";
+const $app = document.getElementById("app");
+
+const SKILLS = {
+  letters: { name: "Letter Fun", icon: "🔤" },
+  numbers: { name: "Number Fun", icon: "🔢" },
+  shapes: { name: "Shapes & Colours", icon: "🎨" },
+  thinking: { name: "Puzzle Time", icon: "🧩" },
+  story: { name: "Story Time", icon: "📚" },
+};
+
+// The daily plan: about 25 minutes, a good length for a 5-year-old.
+const STEPS = [
+  { id: "hello", name: "Hello!", icon: "👋", min: 1, about: "How do you feel today?" },
+  { id: "letters", name: "Letter Fun", icon: "🔤", min: 4, about: "Letters and their sounds" },
+  { id: "trace", name: "Trace It", icon: "✏️", min: 3, about: "Draw letters with your finger" },
+  { id: "numbers", name: "Number Fun", icon: "🔢", min: 4, about: "Count and find numbers" },
+  { id: "wiggle", name: "Wiggle Break", icon: "🕺", min: 2, about: "Move like the animals" },
+  { id: "shapes", name: "Shapes & Colours", icon: "🎨", min: 3, about: "Find shapes and colours" },
+  { id: "thinking", name: "Puzzle Time", icon: "🧩", min: 3, about: "Patterns and odd one out" },
+  { id: "story", name: "Story Time", icon: "📚", min: 5, about: "Listen to a story" },
+  { id: "stickers", name: "Sticker Time", icon: "🎁", min: 1, about: "Win a sticker!" },
+];
+const stepById = (id) => STEPS.find((s) => s.id === id);
+const PER_ROUND = { letters: 5, numbers: 5, shapes: 4, thinking: 4 };
+
+const MOODS = [
+  { id: "happy", emoji: "😊", label: "Happy" },
+  { id: "excited", emoji: "🤩", label: "Excited" },
+  { id: "tired", emoji: "😴", label: "Tired" },
+  { id: "sad", emoji: "😢", label: "Sad" },
+  { id: "grumpy", emoji: "😠", label: "Grumpy" },
+];
+const PRAISE = ["Yay! You got it!", "Super!", "Well done!", "Brilliant!", "Great job!", "You're a star!", "Awesome!", "Fantastic!"];
+const RETRY = ["Oops! Try again.", "Not that one. Try again!", "Almost! Have another go."];
+
+/* ---------------- helpers ---------------- */
+for (const name of ["append", "replaceChildren"]) {
+  const original = Element.prototype[name];
+  Element.prototype[name] = function (...kids) { return original.apply(this, kids.flat(Infinity).filter((k) => k != null && k !== false)); };
+}
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "html") el.innerHTML = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2).toLowerCase(), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+const shuffle = (arr) => {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+};
+const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const rand = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function dateStr(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+const todayStr = () => dateStr();
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------------- state ---------------- */
+function defaultState() {
+  return {
+    version: 1,
+    profile: { name: "", speechRate: 0.9, sounds: true, autoRead: true, textSize: "large" },
+    skills: Object.fromEntries(Object.keys(SKILLS).map((k) => [k, { level: 1, history: [], attempts: 0, correct: 0 }])),
+    seen: {},
+    stickers: [],
+    tracePos: 0,
+    sessions: [],
+    current: null,
+  };
+}
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (!s) return defaultState();
+    const d = defaultState();
+    return { ...d, ...s, profile: { ...d.profile, ...s.profile }, skills: { ...d.skills, ...s.skills } };
+  } catch (e) {
+    return defaultState();
+  }
+}
+let state = load();
+function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+function applyTextSize() { document.documentElement.dataset.size = state.profile.textSize; }
+
+/* ---------------- voice ---------------- */
+const canSpeak = "speechSynthesis" in window;
+let voice = null;
+function pickVoice() {
+  if (!canSpeak) return;
+  const voices = speechSynthesis.getVoices();
+  voice = voices.find((v) => /^en/i.test(v.lang) && /samantha|karen|serena|libby|sonia|moira|tessa|female/i.test(v.name))
+    || voices.find((v) => /^en/i.test(v.lang) && v.localService)
+    || voices.find((v) => /^en/i.test(v.lang)) || null;
+}
+if (canSpeak) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(text, rate) {
+  if (!canSpeak || !text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = rate || state.profile.speechRate;
+  u.pitch = 1.1;
+  if (voice) u.voice = voice;
+  speechSynthesis.speak(u);
+}
+const autoSay = (text) => { if (state.profile.autoRead) speak(text); };
+function stopSpeaking() { if (canSpeak) speechSynthesis.cancel(); }
+function sayBtn(getText, label = "Say it again") {
+  if (!canSpeak) return null;
+  return h("button", { class: "speak", type: "button", "aria-label": label, title: label,
+    onclick: (e) => { e.stopPropagation(); speak(typeof getText === "function" ? getText() : getText); } }, "🔊");
+}
+
+/* ---------------- happy sounds (made in the browser, no files) ---------------- */
+let audioCtx = null;
+function tone(freq, start, dur, type = "sine", vol = 0.18) {
+  if (!state.profile.sounds) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = audioCtx.currentTime + start;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t); o.stop(t + dur + 0.05);
+  } catch (e) { /* no audio, that's fine */ }
+}
+const sfx = {
+  yes: () => { tone(660, 0, 0.15); tone(880, 0.1, 0.25); },
+  no: () => { tone(220, 0, 0.25, "triangle", 0.12); },
+  fanfare: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.12, 0.3, "triangle", 0.15)); },
+  pop: () => tone(520, 0, 0.08, "square", 0.05),
+};
+
+function confetti(n = 24, chars = ["⭐", "🎉", "✨", "🌟", "🎈"]) {
+  if (reduceMotion()) return;
+  const box = h("div", { class: "confetti", "aria-hidden": "true" });
+  for (let i = 0; i < n; i++) {
+    box.append(h("span", { style: `left:${Math.random() * 100}%;animation-delay:${Math.random() * 0.4}s;font-size:${1 + Math.random() * 1.4}rem` }, pickOne(chars)));
+  }
+  document.body.append(box);
+  setTimeout(() => box.remove(), 2200);
+}
+
+/* ---------------- time tracking ---------------- */
+let lastInteraction = Date.now();
+["click", "keydown", "pointerdown", "touchstart"].forEach((ev) => document.addEventListener(ev, () => { lastInteraction = Date.now(); }, { passive: true }));
+setInterval(() => {
+  const cur = state.current;
+  if (!cur || currentScreen !== "session" || document.visibilityState !== "visible") return;
+  if (STEPS[cur.step]?.id === "wiggle" || Date.now() - lastInteraction < 2 * 60 * 1000) {
+    cur.seconds = (cur.seconds || 0) + 5;
+    if (cur.seconds % 30 === 0) save();
+  }
+}, 5000);
+
+/* ---------------- pictures ---------------- */
+function shapeSvg(id, colour = "#7e57c2", size = "100%") {
+  const star = (cx, cy, R, r, n = 5) => Array.from({ length: n * 2 }, (_, i) => {
+    const a = -Math.PI / 2 + (i * Math.PI) / n, rr = i % 2 ? r : R;
+    return `${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`;
+  }).join(" ");
+  const hex = Array.from({ length: 6 }, (_, i) => {
+    const a = (Math.PI / 3) * i;
+    return `${(50 + 44 * Math.cos(a)).toFixed(1)},${(50 + 44 * Math.sin(a)).toFixed(1)}`;
+  }).join(" ");
+  const body = {
+    circle: `<circle cx="50" cy="50" r="42"/>`,
+    square: `<rect x="12" y="12" width="76" height="76" rx="3"/>`,
+    triangle: `<polygon points="50,8 94,88 6,88"/>`,
+    star: `<polygon points="${star(50, 53, 46, 19)}"/>`,
+    heart: `<path d="M50 88 C22 66 6 48 6 31 C6 16 17 8 30 8 C40 8 46 14 50 22 C54 14 60 8 70 8 C83 8 94 16 94 31 C94 48 78 66 50 88Z"/>`,
+    rectangle: `<rect x="4" y="24" width="92" height="52" rx="3"/>`,
+    oval: `<ellipse cx="50" cy="50" rx="46" ry="30"/>`,
+    diamond: `<polygon points="50,4 88,50 50,96 12,50"/>`,
+    hexagon: `<polygon points="${hex}"/>`,
+  }[id];
+  return h("span", { class: "shape", style: `width:${size};height:${size}`,
+    html: `<svg viewBox="0 0 100 100" aria-hidden="true"><g fill="${colour}" stroke="rgba(0,0,0,.18)" stroke-width="2">${body}</g></svg>` });
+}
+const T = {
+  big: (s, cls = "") => h("span", { class: `tile-big ${cls}` }, s),
+  emoji: (s) => h("span", { class: "tile-emoji" }, s),
+  pic: (emo, word) => h("span", { class: "tile-pic" }, h("span", { class: "tile-emoji" }, emo), h("span", { class: "tile-word" }, word)),
+  group: (emo, n, cls = "") => h("span", { class: `tile-group ${cls}` }, Array.from({ length: n }, () => h("span", {}, emo))),
+  blob: (hex) => h("span", { class: "blob", style: `background:${hex}` }),
+};
+
+/* ---------------- question makers ----------------
+   Each maker returns { key, prompt, say, visual, options:[{view,label}], explain, hint }.
+   The FIRST option is always the right one (they get mixed before showing). */
+const C = CONTENT;
+const LETTERS = Object.keys(C.letters);
+const PIC_LETTERS = LETTERS.filter((l) => !["X", "Q"].includes(l));
+const others = (pool, n, not) => shuffle(pool.filter((x) => !not.includes(x))).slice(0, n);
+const nearNumbers = (ans, lo, hi, n = 3) => {
+  const pool = [];
+  for (let k = lo; k <= hi; k++) if (k !== ans) pool.push(k);
+  return pool.sort((a, b) => Math.abs(a - ans) - Math.abs(b - ans) + (Math.random() - 0.5) * 2.5).slice(0, n);
+};
+const numOptions = (ans, lo, hi) => [ans, ...nearNumbers(ans, lo, hi)].map((x) => ({ view: T.big(String(x)), label: String(x) }));
+
+const MAKERS = {
+  letters: [
+    { levels: [1, 2], make() {
+      const t = pickOne(LETTERS);
+      return { key: "fu" + t, prompt: `Find the letter ${t}`, say: `Can you find the letter ${t}?`,
+        options: [t, ...others(LETTERS, 3, [t])].map((x) => ({ view: T.big(x), label: x })),
+        explain: `That's the letter ${t}!` };
+    } },
+    { levels: [1], make() {
+      const t = pickOne(PIC_LETTERS);
+      const [emo, word] = C.letters[t][0];
+      return { key: "lp" + t, prompt: `${t} is for ${word}. Find ${t}!`, say: `${t} is for ${word}. Can you find the letter ${t}?`,
+        visual: h("div", { class: "visual" }, T.pic(emo, word)),
+        options: [t, ...others(LETTERS, 2, [t])].map((x) => ({ view: T.big(x), label: x })),
+        explain: `${t} is for ${word}!` };
+    } },
+    { levels: [2, 3], make() {
+      const t = pickOne(PIC_LETTERS);
+      const [emo, word] = pickOne(C.letters[t]);
+      return { key: "bs" + word, prompt: `What letter does ${word} start with?`, say: `${word}. What letter does ${word} start with?`,
+        visual: h("div", { class: "visual" }, T.pic(emo, word)),
+        options: [t, ...others(LETTERS, 3, [t, t === "C" ? "K" : t === "K" ? "C" : t])].map((x) => ({ view: T.big(x), label: x })),
+        explain: `${cap(word)} starts with ${t}!`, hint: `Say it slowly: ${word}.` };
+    } },
+    { levels: [2, 3], make() {
+      const t = pickOne(LETTERS);
+      return { key: "ml" + t, prompt: `This is big ${t}. Find small ${t.toLowerCase()}.`, say: `This is big ${t}. Can you find small ${t}?`,
+        visual: h("div", { class: "visual" }, T.big(t, "huge")),
+        options: [t, ...others(LETTERS, 3, [t])].map((x) => ({ view: T.big(x.toLowerCase()), label: x.toLowerCase() })),
+        explain: `Big ${t} and small ${t.toLowerCase()} are the same letter!` };
+    } },
+    { levels: [3], make() {
+      const t = pickOne(PIC_LETTERS);
+      const [emo, word] = pickOne(C.letters[t]);
+      const avoid = [t, t === "C" ? "K" : "", t === "K" ? "C" : ""];
+      const wrong = others(PIC_LETTERS, 3, avoid).map((l) => pickOne(C.letters[l]));
+      return { key: "pl" + t, prompt: `Which picture starts with ${t}?`, say: `Which picture starts with the letter ${t}?`,
+        visual: h("div", { class: "visual" }, T.big(t, "huge")),
+        options: [[emo, word], ...wrong].map(([e, w]) => ({ view: T.pic(e, w), label: w })),
+        explain: `${cap(word)} starts with ${t}!` };
+    } },
+    { levels: [3], make() {
+      const [emo, word] = pickOne(C.cvc);
+      const f = word[0];
+      return { key: "cv" + word, prompt: `What is the first letter of ${word}?`, say: `${word}. What letter is missing at the start of ${word}?`,
+        visual: h("div", { class: "visual" }, T.emoji(emo), h("span", { class: "cvc" }, h("span", { class: "gap" }, "?"), word.slice(1))),
+        options: [f, ...others("abcdefghijklmnoprstuvwz".split(""), 3, [f])].map((x) => ({ view: T.big(x), label: x })),
+        explain: `${f.toUpperCase()}, ${word}! ${cap(word)} starts with ${f.toUpperCase()}.`, hint: `Say it slowly: ${word}.` };
+    } },
+  ],
+
+  numbers: [
+    { levels: [1, 2], make(level) {
+      const max = level === 1 ? 5 : 10;
+      const n = rand(1, max), [emo, word] = pickOne(C.countables);
+      return { key: "cn" + n + emo, prompt: `How many ${word}?`, say: `Let's count the ${word}. How many are there?`,
+        visual: h("div", { class: "visual" }, T.group(emo, n, "count")),
+        options: numOptions(n, 1, max), explain: `There are ${n} ${word}!`, hint: "Touch each one and count: one, two, three…" };
+    } },
+    { levels: [1, 2], make(level) {
+      const max = level === 1 ? 5 : 10;
+      const n = rand(1, max);
+      return { key: "fn" + n, prompt: `Find the number ${n}`, say: `Can you find the number ${n}?`,
+        options: numOptions(n, 0, max), explain: `That's number ${n}!` };
+    } },
+    { levels: [2, 3], make() {
+      let a = rand(1, 8), b = rand(1, 8);
+      while (a === b) b = rand(1, 8);
+      const more = Math.random() < 0.5, ans = more ? Math.max(a, b) : Math.min(a, b), other = ans === a ? b : a;
+      const [emo, word] = pickOne(C.countables);
+      return { key: (more ? "mo" : "fe") + a + b, prompt: `Which group has ${more ? "MORE" : "FEWER"} ${word}?`,
+        say: `Which group has ${more ? "more" : "fewer"} ${word}?`,
+        options: [ans, other].map((x) => ({ view: T.group(emo, x, "small"), label: String(x) })),
+        explain: `${ans} is ${more ? "more" : "fewer"} than ${other}.` };
+    } },
+    { levels: [2, 3], make(level) {
+      const after = level === 2 || Math.random() < 0.5;
+      const n = after ? rand(1, 9) : rand(2, 10), ans = after ? n + 1 : n - 1;
+      return { key: (after ? "af" : "be") + n, prompt: `What number comes ${after ? "after" : "before"} ${n}?`,
+        say: `What number comes ${after ? "after" : "before"} ${n}?`,
+        visual: h("div", { class: "visual number-line" }, after ? [T.big(String(n)), T.big("➜"), T.big("?", "gap")] : [T.big("?", "gap"), T.big("➜"), T.big(String(n))]),
+        options: numOptions(ans, 0, 11), explain: after ? `${n}, ${ans}! ${ans} comes after ${n}.` : `${ans}, ${n}! ${ans} comes before ${n}.`,
+        hint: "Count up: one, two, three…" };
+    } },
+    { levels: [3], make() {
+      const a = rand(1, 5), b = rand(1, Math.min(5, 10 - a)), [emo, word] = pickOne(C.countables);
+      return { key: "ad" + a + b, prompt: `${a} ${word} and ${b} more. How many altogether?`,
+        say: `${a} ${word}, and ${b} more. How many altogether?`,
+        visual: h("div", { class: "visual" }, T.group(emo, a, "small"), T.big("➕"), T.group(emo, b, "small")),
+        options: numOptions(a + b, 1, 10), explain: `${a} and ${b} makes ${a + b}!`, hint: "Count them all together." };
+    } },
+    { levels: [3], make() {
+      const a = rand(3, 7), b = rand(1, a - 1);
+      return { key: "sb" + a + b, prompt: `${a} balloons. ${b} fly away. How many are left?`,
+        say: `There are ${a} balloons. ${b} fly away! How many are left?`,
+        visual: h("div", { class: "visual" }, h("span", { class: "tile-group count" },
+          Array.from({ length: a }, (_, i) => h("span", { class: i >= a - b ? "gone" : "" }, "🎈")))),
+        options: numOptions(a - b, 0, 7), explain: `${a} take away ${b} leaves ${a - b}.`, hint: "Count the balloons that are still here." };
+    } },
+  ],
+
+  shapes: [
+    { levels: [1, 2], make(level) {
+      const pool = C.shapes.filter((s) => s.level <= level);
+      const s = pickOne(pool), col = pickOne(C.colours.slice(0, 6)).hex;
+      return { key: "fs" + s.id, prompt: `Find the ${s.name}`, say: `Can you find the ${s.name}?`,
+        options: [s, ...others(pool, 3, [s])].map((x) => ({ view: shapeSvg(x.id, col), label: x.name })),
+        explain: `That's a ${s.name}!` };
+    } },
+    { levels: [1, 2], make(level) {
+      const pool = C.colours.slice(0, level === 1 ? 6 : 9);
+      const c = pickOne(pool);
+      return { key: "fc" + c.id, prompt: `Tap the ${c.name} one`, say: `Can you find ${c.name}? Tap the ${c.name} one.`,
+        options: [c, ...others(pool, 3, [c])].map((x) => ({ view: T.blob(x.hex), label: x.name })),
+        explain: `Yes, that's ${c.name}!` };
+    } },
+    { levels: [2, 3], make(level) {
+      const pool = C.shapes.filter((s) => s.level <= level), cols = C.colours.slice(0, 6);
+      const s = pickOne(pool), c = pickOne(cols);
+      const s2 = pickOne(pool.filter((x) => x !== s)), c2 = pickOne(cols.filter((x) => x !== c));
+      return { key: "cs" + s.id + c.id, prompt: `Find the ${c.name} ${s.name}`, say: `Can you find the ${c.name} ${s.name}?`,
+        options: [[s, c], [s2, c], [s, c2], [s2, c2]].map(([sh, co]) => ({ view: shapeSvg(sh.id, co.hex), label: `${co.name} ${sh.name}` })),
+        explain: `That's the ${c.name} ${s.name}!` };
+    } },
+    { levels: [3], make() {
+      const [shape, emo, word] = pickOne(C.shapeThings);
+      const wrong = shuffle(C.shapeThings.filter((t) => t[0] !== shape)).filter((t, i, a) => a.findIndex((x) => x[0] === t[0]) === i).slice(0, 2);
+      return { key: "st" + word, prompt: `Which one looks like a ${shape}?`, say: `Which one is shaped like a ${shape}?`,
+        visual: h("div", { class: "visual small" }, shapeSvg(shape, "#b39ddb")),
+        options: [[emo, word], ...wrong.map((t) => [t[1], t[2]])].map(([e, w]) => ({ view: T.pic(e, w), label: w })),
+        explain: `The ${word} is shaped like a ${shape}!` };
+    } },
+    { levels: [3], make() {
+      const big = Math.random() < 0.5, emo = pickOne(C.countables)[0];
+      const sizes = shuffle([1, 1.6, 2.3, 3.1]).slice(0, 3), ans = big ? Math.max(...sizes) : Math.min(...sizes);
+      return { key: (big ? "bg" : "sm") + emo, prompt: `Tap the ${big ? "BIGGEST" : "SMALLEST"} one`, say: `Which one is the ${big ? "biggest" : "smallest"}?`,
+        options: [ans, ...sizes.filter((x) => x !== ans)].map((x) => ({ view: h("span", { class: "sized", style: `font-size:${x}rem` }, emo), label: "" })),
+        explain: big ? "That's the biggest one!" : "That's the smallest one!" };
+    } },
+    { levels: [3], make() {
+      const s = pickOne(C.shapes.filter((x) => x.sides >= 3));
+      return { key: "sd" + s.id, prompt: `How many sides does a ${s.name} have?`, say: `Look at the ${s.name}. How many sides does it have?`,
+        visual: h("div", { class: "visual small" }, shapeSvg(s.id, "#4fc3f7")),
+        options: numOptions(s.sides, 2, 7), explain: `A ${s.name} has ${s.sides} sides.`, hint: "Count the straight edges." };
+    } },
+  ],
+
+  thinking: [
+    { levels: [1, 2, 3], make(level) {
+      const sets = [["🔴", "🔵", "🟡", "🟢"], ["🐶", "🐱", "🐰", "🐸"], ["🍎", "🍌", "🍇", "🍓"], ["⭐", "🌙", "☀️", "☁️"], ["🚗", "🚌", "🚲", "✈️"]];
+      const [a, b, c, d] = shuffle(pickOne(sets));
+      const unit = level === 1 ? [a, b] : level === 2 ? pickOne([[a, b, b], [a, a, b]]) : [a, b, c];
+      const len = unit.length * 2 + rand(0, unit.length - 1);
+      const seq = Array.from({ length: len }, (_, i) => unit[i % unit.length]), ans = unit[len % unit.length];
+      const wrong = [a, b, c, d].filter((x) => x !== ans).slice(0, 2);
+      return { key: "pt" + unit.join(""), prompt: "What comes next?", say: "Look at the pattern. What comes next?",
+        visual: h("div", { class: "visual pattern" }, seq.map((x) => h("span", {}, x)), h("span", { class: "gap" }, "?")),
+        options: [ans, ...wrong].map((x) => ({ view: T.emoji(x), label: "" })),
+        explain: "You found the pattern!", hint: "Say the pattern out loud. What comes after the last one?" };
+    } },
+    { levels: [1, 2, 3], make() {
+      const [g1, g2] = shuffle(C.groups);
+      const same = shuffle(g1.items).slice(0, 3), odd = pickOne(g2.items);
+      return { key: "oo" + g1.name, prompt: "Which one does not belong?", say: `Three of these go together. Which one does not belong?`,
+        options: [odd, ...same].map((x) => ({ view: T.emoji(x), label: "" })),
+        explain: `The others are all ${g1.name}!`, hint: `Look! Three of them are ${g1.name}.` };
+    } },
+    { levels: [3], make() {
+      const p = pickOne(C.pairs);
+      const wrong = shuffle(C.pairs.filter((x) => x !== p && x[3] !== p[3])).filter((x, i, arr) => arr.findIndex((y) => y[3] === x[3]) === i).slice(0, 2);
+      return { key: "gw" + p[1], prompt: `What goes with the ${p[1]}?`, say: `What goes with the ${p[1]}?`,
+        visual: h("div", { class: "visual" }, T.pic(p[0], p[1])),
+        options: [[p[2], p[3]], ...wrong.map((x) => [x[2], x[3]])].map(([e, w]) => ({ view: T.pic(e, w), label: w })),
+        explain: `The ${p[1]} goes with the ${p[3]}!` };
+    } },
+    { levels: [2, 3], make() {
+      const g = pickOne(C.groups);
+      const right = pickOne(g.items), wrong = others(C.groups, 2, [g]).map((x) => pickOne(x.items));
+      return { key: "ig" + g.name, prompt: `Which one is ${g.name === "fruit" ? "a fruit" : `in the ${g.name} group`}?`,
+        say: `Here are some ${g.name}. Which one is also ${g.name === "fruit" ? "a fruit" : `in the ${g.name} group`}?`,
+        visual: h("div", { class: "visual pattern" }, shuffle(g.items.filter((x) => x !== right)).slice(0, 3).map((x) => h("span", {}, x))),
+        options: [right, ...wrong].map((x) => ({ view: T.emoji(x), label: "" })),
+        explain: `Yes, that's ${g.name} too!` };
+    } },
+  ],
+};
+
+function makeRound(skill, level, n) {
+  const makers = MAKERS[skill].filter((m) => m.levels.includes(level));
+  const out = [], keys = new Set();
+  let tries = 0;
+  while (out.length < n && tries++ < 80) {
+    const q = pickOne(makers).make(level);
+    if (keys.has(q.key)) continue;
+    keys.add(q.key);
+    out.push(q);
+  }
+  return shuffle(out);
+}
+
+/* ---------------- sessions & progress ---------------- */
+function todaysSession() { return state.sessions.find((s) => s.date === todayStr() && !s.partial); }
+function streak() {
+  const days = new Set(state.sessions.filter((s) => !s.partial).map((s) => s.date));
+  let count = 0;
+  const d = new Date();
+  if (!days.has(dateStr(d))) d.setDate(d.getDate() - 1);
+  while (days.has(dateStr(d))) { count++; d.setDate(d.getDate() - 1); }
+  return count;
+}
+function totalStars() { return state.sessions.reduce((a, s) => a + (s.stars || 0), 0); }
+
+function pickStory(level) {
+  const pool = C.stories.filter((s) => s.level === level);
+  return pool.map((x) => ({ x, seen: state.seen[x.id] || "", r: Math.random() }))
+    .sort((a, b) => a.seen.localeCompare(b.seen) || a.r - b.r)[0].x.id;
+}
+function traceItems() {
+  const p = state.tracePos % LETTERS.length;
+  const L = LETTERS[p];
+  return [L, L.toLowerCase(), String((state.tracePos % 9) + 1)];
+}
+
+function startOrResume() {
+  const t = todayStr();
+  if (state.current && state.current.date !== t) {
+    if ((state.current.seconds || 0) > 60) {
+      state.sessions.push({ date: state.current.date, partial: true, minutes: Math.round(state.current.seconds / 60), stars: 0, results: summarize(state.current.results) });
+    }
+    state.current = null;
+  }
+  if (!state.current) {
+    const story = pickStory(state.skills.story.level);
+    state.seen[story] = t;
+    state.current = { date: t, step: 0, story, trace: traceItems(), results: {}, traced: 0, seconds: 0, mood: null, moodEnd: null, sticker: null };
+  }
+  save();
+  go("session");
+}
+function summarize(results) {
+  const out = {};
+  for (const [k, arr] of Object.entries(results || {})) out[k] = { correct: arr.filter(Boolean).length, total: arr.length };
+  return out;
+}
+const sessionStars = (cur) => Object.values(cur.results).flat().filter(Boolean).length + (cur.traced || 0);
+
+let pending = [];
+function nextStep() {
+  const cur = state.current;
+  const step = STEPS[cur.step];
+  if (SKILLS[step.id]) cur.results[step.id] = pending;
+  pending = [];
+  cur.step++;
+  save();
+  stopSpeaking();
+  renderSession();
+  window.scrollTo(0, 0);
+}
+
+function finishSession() {
+  const cur = state.current;
+  const changes = [];
+  for (const [skill, arr] of Object.entries(cur.results)) {
+    const sk = state.skills[skill];
+    sk.attempts += arr.length;
+    sk.correct += arr.filter(Boolean).length;
+    sk.history = sk.history.concat(arr).slice(-20);
+    const recent = sk.history.slice(-12);
+    if (recent.length >= 8) {
+      const acc = recent.filter(Boolean).length / recent.length;
+      if (acc >= 0.8 && sk.level < 3) { sk.level++; sk.history = []; changes.push({ skill, dir: "up", level: sk.level }); }
+      else if (acc < 0.5 && sk.level > 1) { sk.level--; sk.history = []; changes.push({ skill, dir: "down", level: sk.level }); }
+    }
+  }
+  state.tracePos++;
+  if (cur.sticker) state.stickers.push(cur.sticker);
+  const record = {
+    date: cur.date, minutes: Math.max(1, Math.round((cur.seconds || 0) / 60)), stars: sessionStars(cur),
+    results: summarize(cur.results), traced: cur.traced || 0, mood: cur.mood, moodEnd: cur.moodEnd,
+    story: cur.story, sticker: cur.sticker, levelChanges: changes,
+  };
+  state.sessions.push(record);
+  state.current = null;
+  save();
+  renderCelebration(record);
+}
+
+/* ---------------- routing ---------------- */
+let currentScreen = "home";
+function go(screen) {
+  currentScreen = screen;
+  stopSpeaking();
+  if (!state.profile.name && screen !== "parent") return renderSetup();
+  ({ home: renderHome, session: renderSession, parent: renderParent, stickers: renderStickerBook })[screen]();
+  window.scrollTo(0, 0);
+}
+const brand = () => `${state.profile.name ? state.profile.name + "’s" : "My"} Fun Learning`;
+
+/* ---------------- screens: setup & home ---------------- */
+function renderSetup() {
+  const name = h("input", { id: "name", type: "text", autocomplete: "off", maxlength: "30", placeholder: "Child's first name" });
+  $app.replaceChildren(h("main", { class: "card narrow center" },
+    h("p", { class: "big-emoji", "aria-hidden": "true" }, "🌈"),
+    h("h1", {}, "Welcome to Fun Learning!"),
+    h("p", {}, "Letters, numbers, shapes, puzzles and stories: about 25 minutes of play a day for a 5-year-old."),
+    h("p", { class: "muted" }, "Parent: type your child's name to begin. You can change settings later in the Parent area."),
+    h("label", { for: "name", class: "label" }, "Name"),
+    name,
+    h("div", {}, h("button", { class: "btn primary big", onclick: () => {
+      const v = name.value.trim();
+      if (!v) { name.focus(); return; }
+      state.profile.name = v; save(); go("home");
+    } }, "Save and start"))));
+  name.focus();
+}
+
+function renderHome() {
+  const done = todaysSession();
+  const cur = state.current && state.current.date === todayStr() ? state.current : null;
+  const s = streak();
+
+  const path = h("ol", { class: "path", "aria-label": "Today's games" }, STEPS.map((st, i) =>
+    h("li", { class: cur && i < cur.step ? "done" : cur && i === cur.step ? "now" : "", title: st.about },
+      h("span", { class: "path-icon", "aria-hidden": "true" }, cur && i < cur.step ? "✅" : st.icon),
+      h("span", { class: "path-name" }, st.name))));
+
+  const main = done
+    ? [h("div", { class: "done-banner" },
+        h("p", { class: "big-emoji", "aria-hidden": "true" }, done.sticker || "🌟"),
+        h("h2", {}, "You did it today!"),
+        h("p", {}, `You won ${done.stars} stars${done.sticker ? " and a new sticker" : ""}. Come back tomorrow for more fun!`)),
+      freePlay()]
+    : [h("button", { class: "btn primary huge-btn", onclick: () => { sfx.pop(); startOrResume(); } }, cur ? "▶ Keep playing" : "▶ Let's play!"),
+      h("p", { class: "muted center" }, "Today's games"), path, freePlay(true)];
+
+  $app.replaceChildren(
+    h("header", { class: "top" },
+      h("div", { class: "brand" }, "🌈 ", brand()),
+      h("div", { class: "top-links" },
+        h("button", { class: "link", onclick: openShare }, "📱 Other device"),
+        h("button", { class: "link", onclick: () => go("parent") }, "Parent area"))),
+    h("main", { class: "card" },
+      h("div", { class: "hello-row" },
+        h("h1", {}, `Hi, ${state.profile.name}! 👋`),
+        sayBtn(() => done ? `Hi ${state.profile.name}! You did a great job today!` : `Hi ${state.profile.name}! Are you ready to play and learn? Press the big green button!`)),
+      h("div", { class: "stats" },
+        h("div", { class: "stat" }, h("b", {}, `⭐ ${totalStars()}`), h("span", {}, "stars")),
+        h("button", { class: "stat stat-btn", onclick: () => go("stickers") }, h("b", {}, `🎁 ${state.stickers.length}`), h("span", {}, "stickers · open book")),
+        h("div", { class: "stat" }, h("b", {}, `🔥 ${s}`), h("span", {}, s === 1 ? "day in a row" : "days in a row"))),
+      main));
+}
+
+/* Extra play: single games that do not change levels or stars. */
+function freePlay(collapsed) {
+  const games = [["letters", "🔤", "Letters"], ["numbers", "🔢", "Numbers"], ["shapes", "🎨", "Shapes"], ["thinking", "🧩", "Puzzles"], ["trace", "✏️", "Tracing"], ["story", "📚", "A story"]];
+  const grid = h("div", { class: "play-grid" }, games.map(([id, icon, name]) =>
+    h("button", { class: "play-tile", onclick: () => runFreePlay(id) }, h("span", { class: "play-icon" }, icon), name)));
+  if (collapsed) return h("details", { class: "free" }, h("summary", {}, "🎮 Play one game"), grid);
+  return [h("h2", {}, "🎮 Want to play more?"), grid];
+}
+function runFreePlay(id) {
+  currentScreen = "free";
+  stopSpeaking();
+  const stage = h("main", { class: "card", id: "stage" });
+  $app.replaceChildren(h("header", { class: "top session-top" },
+    h("button", { class: "link", onclick: () => go("home") }, "🏠 Home"),
+    h("span", { class: "step-count" }, "Free play")), stage);
+  pending = [];
+  const onDone = () => {
+    stopSpeaking(); sfx.fanfare(); confetti();
+    stage.replaceChildren(h("div", { class: "center" },
+      h("p", { class: "big-emoji" }, "🎉"), h("h2", {}, "Great playing!"),
+      h("div", { class: "row center-row" },
+        h("button", { class: "btn primary big", onclick: () => runFreePlay(id) }, "🔁 Play again"),
+        h("button", { class: "btn big", onclick: () => go("home") }, "🏠 Home"))));
+    autoSay("Great playing!");
+  };
+  const step = stepById(id);
+  if (id === "trace") return stepTrace(stage, { items: traceItems(), onDone, free: true });
+  if (id === "story") return stepStory(stage, { storyId: pickOne(C.stories.filter((s) => s.level <= state.skills.story.level)).id, onDone });
+  stepQuiz(stage, step, id, onDone);
+}
+
+/* ---------------- session shell ---------------- */
+function renderSession() {
+  const cur = state.current;
+  if (!cur) return go("home");
+  if (cur.step >= STEPS.length) return go("home");
+  const step = STEPS[cur.step];
+
+  const path = h("ol", { class: "chips", "aria-label": "Today's games" }, STEPS.map((st, i) =>
+    h("li", { class: i < cur.step ? "done" : i === cur.step ? "now" : "", title: st.name, "aria-current": i === cur.step ? "step" : null },
+      h("span", { "aria-hidden": "true" }, i < cur.step ? "✅" : st.icon))));
+
+  const stage = h("main", { class: "card", id: "stage" });
+  $app.replaceChildren(
+    h("header", { class: "top session-top" },
+      h("button", { class: "link", onclick: () => go("home") }, "🏠 Home"),
+      h("span", { class: "star-count" }, `⭐ ${sessionStars(cur)}`)),
+    path, stage);
+  pending = [];
+  ({
+    hello: () => stepHello(stage),
+    letters: () => stepQuiz(stage, step, "letters", nextStep),
+    trace: () => stepTrace(stage, { items: cur.trace || traceItems(), onDone: nextStep }),
+    numbers: () => stepQuiz(stage, step, "numbers", nextStep),
+    wiggle: () => stepWiggle(stage),
+    shapes: () => stepQuiz(stage, step, "shapes", nextStep),
+    thinking: () => stepQuiz(stage, step, "thinking", nextStep),
+    story: () => stepStory(stage, { storyId: cur.story, onDone: nextStep }),
+    stickers: () => stepStickers(stage),
+  })[step.id]();
+}
+
+function stepTitle(step) {
+  return h("p", { class: "step-label" }, h("span", { class: "step-icon", "aria-hidden": "true" }, step.icon), step.name);
+}
+function progressDots(total, idx) {
+  return h("div", { class: "dots", "aria-label": `${idx + 1} of ${total}` },
+    Array.from({ length: total }, (_, i) => h("span", { class: i < idx ? "dot done" : i === idx ? "dot now" : "dot" })));
+}
+function bumpStars() {
+  const el = document.querySelector(".star-count");
+  if (el && state.current) { el.textContent = `⭐ ${sessionStars(state.current) + pending.filter(Boolean).length}`; el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
+}
+
+/* ---------------- the picture question ---------------- */
+function askQuestion(container, q, done) {
+  const order = shuffle(q.options.map((_, i) => i));
+  let wrong = 0, finished = false;
+  const feedback = h("div", { class: "feedback", "aria-live": "polite" });
+  const nextBtn = h("button", { class: "btn primary big next", hidden: true, onclick: () => { stopSpeaking(); sfx.pop(); done(wrong === 0); } }, "Next ➜");
+  const tiles = order.map((i) => h("button", { class: "tile", type: "button", "aria-label": q.options[i].label || null,
+    onclick: (e) => choose(i, e.currentTarget) }, q.options[i].view));
+
+  function finish() {
+    finished = true;
+    tiles.forEach((b) => (b.disabled = true));
+    nextBtn.hidden = false;
+    nextBtn.focus({ preventScroll: true });
+  }
+  function choose(i, b) {
+    if (finished || b.disabled) return;
+    if (i === 0) {
+      b.classList.add("correct");
+      sfx.yes();
+      const praise = wrong === 0 ? pickOne(PRAISE) : "Yes! You got it!";
+      feedback.replaceChildren(h("p", { class: "good" }, "🎉 ", praise), q.explain ? h("p", {}, q.explain) : null);
+      speak(`${praise} ${q.explain || ""}`);
+      if (wrong === 0) { confetti(14); setTimeout(bumpStars, 0); }
+      finish();
+    } else {
+      wrong++;
+      sfx.no();
+      b.classList.add("wrong");
+      b.disabled = true;
+      const left = tiles.filter((t) => !t.disabled);
+      if (wrong >= 2 || left.length === 1) {
+        tiles[order.indexOf(0)].classList.add("correct", "show");
+        feedback.replaceChildren(h("p", { class: "gentle" }, "👀 Here it is!"), q.explain ? h("p", {}, q.explain) : null);
+        speak(`Here it is! ${q.explain || ""}`);
+        finish();
+      } else {
+        const msg = pickOne(RETRY);
+        feedback.replaceChildren(h("p", { class: "gentle" }, msg), q.hint ? h("p", { class: "hint" }, "💡 ", q.hint) : null);
+        speak(`${msg} ${q.hint || ""}`);
+      }
+    }
+  }
+
+  container.append(h("section", { class: "question" },
+    h("div", { class: "q-head" }, h("h2", {}, q.prompt), sayBtn(q.say || q.prompt)),
+    q.visual || null,
+    h("div", { class: `tiles n${tiles.length}` }, tiles),
+    feedback, nextBtn));
+  autoSay(q.say || q.prompt);
+}
+
+function stepQuiz(stage, step, skill, onDone) {
+  const level = state.skills[skill].level;
+  const items = makeRound(skill, level, PER_ROUND[skill]);
+  let idx = 0;
+  const show = () => {
+    stage.replaceChildren(stepTitle(step), progressDots(items.length, idx));
+    askQuestion(stage, items[idx], (ok) => {
+      pending.push(ok);
+      idx++;
+      if (idx < items.length) { show(); window.scrollTo(0, 0); } else onDone();
+    });
+  };
+  show();
+}
+
+/* ---------------- step: hello ---------------- */
+function moodPicker(onPick) {
+  return h("div", { class: "moods" }, MOODS.map((m) =>
+    h("button", { class: "mood", type: "button", onclick: (e) => {
+      e.currentTarget.parentElement.querySelectorAll(".mood").forEach((x) => x.classList.remove("picked"));
+      e.currentTarget.classList.add("picked");
+      sfx.pop();
+      onPick(m);
+    } }, h("span", { class: "mood-emoji", "aria-hidden": "true" }, m.emoji), m.label)));
+}
+function stepHello(stage) {
+  const step = stepById("hello");
+  const reply = h("div", { class: "feedback", "aria-live": "polite" });
+  const next = h("button", { class: "btn primary big", hidden: true, onclick: nextStep }, "Let's go! ➜");
+  const ask = `Hello ${state.profile.name}! How do you feel today?`;
+  stage.append(stepTitle(step),
+    h("div", { class: "q-head" }, h("h2", {}, "How do you feel today?"), sayBtn(ask)),
+    moodPicker((m) => {
+      state.current.mood = m.id; save();
+      const msg = {
+        happy: "Yay! I'm happy too! Let's have fun.",
+        excited: "Woo-hoo! Let's play and learn!",
+        tired: "You feel tired. That's okay. We will go slowly, and there is a wiggle break soon.",
+        sad: "You feel sad. Thank you for telling me. Maybe a big hug helps. Let's play together.",
+        grumpy: "You feel grumpy. That's okay. Take a big breath in… and out. Let's try a fun game.",
+      }[m.id];
+      reply.replaceChildren(h("p", {}, msg));
+      speak(msg);
+      next.hidden = false;
+    }), reply, next);
+  autoSay(ask);
+}
+
+/* ---------------- step: trace it ---------------- */
+function traceBoard(ch) {
+  const wrap = h("div", { class: "trace-wrap" });
+  const guide = h("canvas", { class: "trace-guide", "aria-hidden": "true" });
+  const ink = h("canvas", { class: "trace-ink", "aria-label": `Trace the ${ch} with your finger` });
+  wrap.append(guide, ink);
+  let S = 0, dpr = 1, mask = null, dil = null, ictx = null, inked = 0;
+  const hues = [350, 25, 50, 140, 200, 265];
+  let hueI = 0;
+
+  function glyph(ctx, fill, strokeW) {
+    ctx.font = `bold ${S * (/[a-z]/.test(ch) ? 0.82 : 0.74)}px "Arial Rounded MT Bold", "Arial", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    const m = ctx.measureText(ch);
+    const y = S / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+    if (fill) { ctx.fillStyle = fill; ctx.fillText(ch, S / 2, y); }
+    if (strokeW) { ctx.lineWidth = strokeW; ctx.lineJoin = "round"; ctx.strokeText(ch, S / 2, y); }
+  }
+  function makeCanvas() {
+    const c = document.createElement("canvas");
+    c.width = c.height = Math.round(S * dpr);
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.scale(dpr, dpr);
+    return x;
+  }
+  function init() {
+    S = wrap.getBoundingClientRect().width;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    for (const c of [guide, ink]) { c.width = c.height = Math.round(S * dpr); }
+    const g = guide.getContext("2d");
+    g.scale(dpr, dpr);
+    glyph(g, "#efe8fb");
+    g.setLineDash([S * 0.02, S * 0.025]);
+    g.strokeStyle = "#9c88d6";
+    glyph(g, null, Math.max(2, S * 0.008));
+    mask = makeCanvas(); glyph(mask, "#000");
+    dil = makeCanvas(); dil.strokeStyle = "#000"; glyph(dil, "#000", S * 0.09);
+    ictx = ink.getContext("2d", { willReadFrequently: true });
+    ictx.scale(dpr, dpr);
+    ictx.lineCap = ictx.lineJoin = "round";
+    ictx.lineWidth = S * 0.075;
+  }
+  let drawing = false, last = null;
+  const pos = (e) => { const r = ink.getBoundingClientRect(); return [(e.clientX - r.left) * (S / r.width), (e.clientY - r.top) * (S / r.height)]; };
+  ink.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); ink.setPointerCapture(e.pointerId);
+    drawing = true; last = pos(e);
+    ictx.strokeStyle = `hsl(${hues[hueI++ % hues.length]} 80% 55%)`;
+    ictx.beginPath(); ictx.arc(last[0], last[1], ictx.lineWidth / 2, 0, Math.PI * 2); ictx.fillStyle = ictx.strokeStyle; ictx.fill();
+    inked++;
+  });
+  ink.addEventListener("pointermove", (e) => {
+    if (!drawing) return;
+    const p = pos(e);
+    ictx.beginPath(); ictx.moveTo(last[0], last[1]); ictx.lineTo(p[0], p[1]); ictx.stroke();
+    last = p; inked++;
+  });
+  const up = () => { drawing = false; };
+  ink.addEventListener("pointerup", up);
+  ink.addEventListener("pointercancel", up);
+
+  function clear() { ictx.clearRect(0, 0, S, S); inked = 0; }
+  function score() {
+    const W = ink.width;
+    const a = ictx.getImageData(0, 0, W, W).data, m = mask.getImageData(0, 0, W, W).data, d = dil.getImageData(0, 0, W, W).data;
+    let target = 0, hit = 0, drawn = 0, outside = 0;
+    const st = Math.max(2, Math.round(3 * dpr));
+    for (let y = 0; y < W; y += st) for (let x = 0; x < W; x += st) {
+      const i = (y * W + x) * 4 + 3;
+      if (m[i] > 128) { target++; if (a[i] > 0) hit++; }
+      if (a[i] > 0) { drawn++; if (d[i] < 128) outside++; }
+    }
+    return { cover: target ? hit / target : 0, out: drawn ? outside / drawn : 1 };
+  }
+  return { el: wrap, init, clear, score, get inked() { return inked; } };
+}
+
+function stepTrace(stage, { items, onDone, free }) {
+  const step = stepById("trace");
+  let i = 0;
+  const show = () => {
+    const ch = items[i];
+    const isNum = /\d/.test(ch);
+    const what = isNum ? `the number ${ch}` : ch === ch.toUpperCase() ? `big ${ch}` : `small ${ch}`;
+    const say = `Let's trace ${what}. Follow the dotted line with your finger.`;
+    let tries = 0;
+    const board = traceBoard(ch);
+    const fb = h("div", { class: "feedback", "aria-live": "polite" });
+    const doneBtn = h("button", { class: "btn primary big", onclick: check }, "✅ I'm done");
+    const clearBtn = h("button", { class: "btn big", onclick: () => { board.clear(); fb.replaceChildren(); } }, "🧽 Clear");
+    const nextBtn = h("button", { class: "btn primary big", hidden: true, onclick: () => { i++; i < items.length ? show() : onDone(); } }, "Next ➜");
+
+    function check() {
+      if (board.inked < 3) { const m = "Use your finger to draw on the dotted letter first!"; fb.replaceChildren(h("p", { class: "gentle" }, m)); speak(m); return; }
+      tries++;
+      const r = board.score();
+      const good = r.cover >= 0.4 && r.out < 0.5;
+      if (good) {
+        sfx.yes(); confetti(16);
+        const m = pickOne(["Beautiful tracing!", "Wow, great tracing!", "Super tracing!"]);
+        fb.replaceChildren(h("p", { class: "good" }, "🎉 ", m, " ⭐"));
+        speak(m);
+        if (!free && state.current) { state.current.traced = (state.current.traced || 0) + 1; save(); bumpStars(); }
+      } else if (tries < 2) {
+        sfx.no();
+        const m = r.out >= 0.5 ? "Try to stay on the dotted line. Let's try again!" : "Keep going! Trace all of it.";
+        fb.replaceChildren(h("p", { class: "gentle" }, m));
+        speak(m);
+        if (r.out >= 0.5) board.clear();
+        return;
+      } else {
+        const m = "Good try! Tracing gets easier every day.";
+        fb.replaceChildren(h("p", { class: "gentle" }, "👍 ", m));
+        speak(m);
+      }
+      doneBtn.hidden = clearBtn.hidden = true;
+      nextBtn.hidden = false;
+    }
+
+    stage.replaceChildren(stepTitle(step), progressDots(items.length, i),
+      h("div", { class: "q-head" }, h("h2", {}, `Trace ${what}`), sayBtn(say)),
+      board.el, fb, h("div", { class: "row center-row" }, clearBtn, doneBtn, nextBtn));
+    board.init();
+    autoSay(say);
+  };
+  show();
+}
+
+/* ---------------- step: wiggle break ---------------- */
+function stepWiggle(stage) {
+  const step = stepById("wiggle");
+  const moves = shuffle(C.moves).slice(0, 3);
+  let i = 0;
+  const show = () => {
+    const mv = moves[i];
+    const dots = h("div", { class: "count-dots" }, Array.from({ length: mv.count }, () => h("span", {})));
+    const goBtn = h("button", { class: "btn primary big", onclick: () => countAlong() }, "▶ Count with me");
+    const nextBtn = h("button", { class: "btn big", onclick: () => { stopSpeaking(); i++; i < moves.length ? show() : nextStep(); } }, i < moves.length - 1 ? "Next move ➜" : "All done ➜");
+    let running = false;
+    function countAlong() {
+      if (running) return;
+      running = true;
+      goBtn.disabled = true;
+      dots.querySelectorAll("span").forEach((d) => d.classList.remove("on"));
+      let k = 0;
+      const tick = () => {
+        if (!document.body.contains(dots)) return;
+        if (k >= mv.count) { running = false; goBtn.disabled = false; goBtn.textContent = "🔁 Again"; sfx.yes(); speak("Well done!"); return; }
+        dots.children[k].classList.add("on");
+        sfx.pop();
+        speak(String(k + 1), 1);
+        k++;
+        setTimeout(tick, 1300);
+      };
+      tick();
+    }
+    stage.replaceChildren(stepTitle(step), progressDots(moves.length, i),
+      h("div", { class: "move" },
+        h("p", { class: "move-pic", "aria-hidden": "true" }, mv.pic),
+        h("div", { class: "q-head center-row" }, h("h2", {}, mv.say), sayBtn(mv.say))),
+      dots, h("div", { class: "row center-row" }, goBtn, nextBtn));
+    autoSay(i === 0 ? `Wiggle break! Stand up. ${mv.say}` : mv.say);
+  };
+  show();
+}
+
+/* ---------------- step: story time ---------------- */
+function stepStory(stage, { storyId, onDone }) {
+  const step = stepById("story");
+  const story = C.stories.find((s) => s.id === storyId) || C.stories[0];
+  let page = 0;
+  const read = () => {
+    const pg = story.pages[page];
+    const last = page === story.pages.length - 1;
+    stage.replaceChildren(stepTitle(step),
+      h("h2", { class: "center" }, story.title),
+      h("div", { class: "page" },
+        h("p", { class: "page-pic", "aria-hidden": "true" }, pg.pic),
+        h("div", { class: "page-text" }, h("p", {}, pg.text), sayBtn(pg.text, "Read this page again"))),
+      h("p", { class: "muted center" }, `Page ${page + 1} of ${story.pages.length}`),
+      h("div", { class: "row center-row" },
+        page > 0 ? h("button", { class: "btn big", onclick: () => { page--; read(); } }, "⬅ Back") : null,
+        h("button", { class: "btn primary big", onclick: () => { sfx.pop(); if (last) quizIntro(); else { page++; read(); } } }, last ? "The end! ➜" : "Next page ➜")));
+    autoSay(page === 0 ? `${story.title}. ${pg.text}` : pg.text);
+  };
+  const quizIntro = () => {
+    const msg = "Did you like the story? Now let's answer some questions about it!";
+    stage.replaceChildren(stepTitle(step), h("p", { class: "big-emoji center" }, "🤔"),
+      h("div", { class: "q-head center-row" }, h("h2", {}, msg), sayBtn(msg)),
+      h("div", { class: "row center-row" },
+        h("button", { class: "btn big", onclick: () => { page = 0; read(); } }, "📖 Hear it again"),
+        h("button", { class: "btn primary big", onclick: questions }, "Questions ➜")));
+    autoSay(msg);
+  };
+  const questions = () => {
+    let idx = 0;
+    const show = () => {
+      const q = story.questions[idx];
+      stage.replaceChildren(stepTitle(step), progressDots(story.questions.length, idx));
+      askQuestion(stage, {
+        prompt: q.q, say: q.q,
+        options: q.o.map(([e, w]) => ({ view: T.pic(e, w), label: w })),
+        explain: `${cap(q.o[0][1])}!`, hint: "Think about the story.",
+      }, (ok) => {
+        pending.push(ok);
+        idx++;
+        if (idx < story.questions.length) { show(); window.scrollTo(0, 0); } else onDone();
+      });
+    };
+    show();
+  };
+  read();
+}
+
+/* ---------------- step: sticker time ---------------- */
+function stepStickers(stage) {
+  const step = stepById("stickers");
+  const cur = state.current;
+  const stars = sessionStars(cur);
+  const owned = new Set(state.stickers);
+  const fresh = C.stickers.filter((s) => !owned.has(s));
+  const choices = shuffle(fresh.length >= 3 ? fresh : C.stickers).slice(0, 3);
+  const finishBtn = h("button", { class: "btn primary big", hidden: !cur.sticker, onclick: () => { sfx.fanfare(); finishSession(); } }, "Finish ⭐");
+  const giftRow = h("div", { class: "gifts" }, choices.map((s) =>
+    h("button", { class: "gift", type: "button", "aria-label": "Mystery present", onclick: (e) => {
+      if (cur.sticker) return;
+      cur.sticker = s; save();
+      e.currentTarget.classList.add("open");
+      e.currentTarget.textContent = s;
+      giftRow.querySelectorAll(".gift").forEach((g) => (g.disabled = true));
+      sfx.fanfare(); confetti(30, [s, "✨", "⭐"]);
+      speak("Wow! A new sticker for your sticker book!");
+      finishBtn.hidden = false;
+    } }, cur.sticker ? "🎁" : "🎁")));
+  const say = `Amazing! You won ${stars} stars today! Pick a present to win a sticker.`;
+  stage.append(stepTitle(step),
+    h("p", { class: "stars-big center" }, `⭐ ${stars}`),
+    h("div", { class: "q-head center-row" }, h("h2", {}, "Pick a present!"), sayBtn(say)),
+    giftRow,
+    h("h2", {}, "How do you feel now?"),
+    moodPicker((m) => { cur.moodEnd = m.id; save(); }),
+    h("div", { class: "row center-row" }, finishBtn));
+  if (cur.sticker) { giftRow.querySelectorAll(".gift").forEach((g) => (g.disabled = true)); giftRow.firstChild.textContent = cur.sticker; giftRow.firstChild.classList.add("open"); }
+  autoSay(say);
+}
+
+function renderCelebration(record) {
+  currentScreen = "home";
+  confetti(40);
+  const s = streak();
+  $app.replaceChildren(h("main", { class: "card narrow center" },
+    h("p", { class: "big-emoji bounce", "aria-hidden": "true" }, record.sticker || "🌟"),
+    h("h1", {}, `Well done, ${state.profile.name}!`),
+    h("p", { class: "stars-big" }, `⭐ ${record.stars} stars today`),
+    h("p", {}, s > 1 ? `🔥 You played ${s} days in a row!` : "🔥 You started your streak!"),
+    record.levelChanges.filter((c) => c.dir === "up").map((c) =>
+      h("p", { class: "levelup" }, `🚀 Level up! ${SKILLS[c.skill].icon} ${SKILLS[c.skill].name} is now Level ${c.level}!`)),
+    h("div", { class: "row center-row" },
+      h("button", { class: "btn big", onclick: () => go("stickers") }, "🎁 My sticker book"),
+      h("button", { class: "btn primary big", onclick: () => go("home") }, "🏠 Home"))));
+  speak(`Well done ${state.profile.name}! You won ${record.stars} stars today! See you tomorrow!`);
+}
+
+function renderStickerBook() {
+  const counts = {};
+  state.stickers.forEach((s) => { counts[s] = (counts[s] || 0) + 1; });
+  $app.replaceChildren(
+    h("header", { class: "top" }, h("div", { class: "brand" }, "🌈 ", brand()), h("button", { class: "link", onclick: () => go("home") }, "🏠 Home")),
+    h("main", { class: "card" },
+      h("h1", {}, "🎁 My Sticker Book"),
+      h("p", { class: "muted" }, `${Object.keys(counts).length} of ${C.stickers.length} stickers. Play every day to fill the book!`),
+      h("div", { class: "book" }, C.stickers.map((s) => h("div", { class: counts[s] ? "slot got" : "slot" },
+        counts[s] ? s : "?", counts[s] > 1 ? h("span", { class: "times" }, `×${counts[s]}`) : null)))));
+}
+
+/* ---------------- open on another device (QR code) ---------------- */
+async function shareUrl() {
+  const host = location.hostname;
+  if (["localhost", "127.0.0.1", "::1", "[::1]"].includes(host)) {
+    try {
+      const r = await fetch("server.json", { cache: "no-store" });
+      if (r.ok) { const j = await r.json(); return j.url || null; }
+    } catch (e) { /* not started with npm start */ }
+    return null;
+  }
+  if (location.protocol === "file:") return null;
+  return location.origin + location.pathname.replace(/index\.html$/, "");
+}
+async function openShare() {
+  if (document.querySelector(".overlay")) return;
+  const body = h("div", { class: "share-body" }, h("p", { class: "muted" }, "Making the QR code…"));
+  const ov = h("div", { class: "overlay", role: "dialog", "aria-modal": "true", "aria-label": "Open on another device",
+    onclick: (e) => { if (e.target === ov) ov.remove(); } },
+    h("div", { class: "card narrow center" }, h("h2", {}, "📱 Open on another device"), body,
+      h("button", { class: "btn primary", onclick: () => ov.remove() }, "Close")));
+  document.body.append(ov);
+  const url = await shareUrl();
+  if (!url) {
+    body.replaceChildren(
+      h("p", {}, "To open the app on a tablet or phone, start it with this command in Terminal, in the Pre-KG Activities folder:"),
+      h("pre", { class: "cmd" }, "npm start"),
+      h("p", { class: "muted" }, "Then open this page again and press this button."));
+    return;
+  }
+  const qr = h("div", { class: "qr", html: QR.svg(url) });
+  body.replaceChildren(h("p", {}, "Scan this with the camera on a phone or iPad."), qr, h("p", { class: "share-url" }, url),
+    h("p", { class: "muted" }, /^http:\/\/(192|10|172)\./.test(url)
+      ? "The other device must be on the same Wi-Fi, and this computer must stay on with the app running."
+      : "Anyone with this link can open the app. Progress is saved on each device separately."));
+}
+
+/* ---------------- parent area ---------------- */
+function renderParent() {
+  const sessions = state.sessions.filter((x) => !x.partial);
+  const totalMin = state.sessions.reduce((a, x) => a + (x.minutes || 0), 0);
+  const moodLabel = (id) => { const m = MOODS.find((x) => x.id === id); return m ? `${m.emoji} ${m.label}` : "–"; };
+
+  const days = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const ds = dateStr(d);
+    const min = state.sessions.filter((x) => x.date === ds).reduce((a, x) => a + x.minutes, 0);
+    days.push({ min, label: d.toLocaleDateString(undefined, { weekday: "narrow" }), title: d.toLocaleDateString() });
+  }
+  const maxMin = Math.max(30, ...days.map((d) => d.min));
+
+  const nameInput = h("input", { type: "text", value: state.profile.name, maxlength: "30" });
+  const sizeSel = h("select", {}, [["medium", "Medium"], ["large", "Large"], ["xlarge", "Extra large"]].map(([v, l]) =>
+    h("option", { value: v, selected: state.profile.textSize === v }, l)));
+  const rateSel = h("select", {}, [[0.75, "Slow"], [0.9, "Normal"], [1.05, "A bit faster"]].map(([v, l]) =>
+    h("option", { value: v, selected: Math.abs(state.profile.speechRate - v) < 0.01 }, l)));
+  const autoChk = h("input", { type: "checkbox", checked: state.profile.autoRead });
+  const soundChk = h("input", { type: "checkbox", checked: state.profile.sounds });
+
+  const levelSelect = (k) => h("select", { "aria-label": `${SKILLS[k].name} level`, onchange: (e) => { state.skills[k].level = +e.target.value; state.skills[k].history = []; save(); } },
+    [1, 2, 3].map((l) => h("option", { value: l, selected: state.skills[k].level === l }, `Level ${l}`)));
+  const LEVEL_NOTES = {
+    letters: "1: find capital letters · 2: first sounds, small letters · 3: picture ↔ letter, first letter of short words",
+    numbers: "1: count and find 1–5 · 2: count to 10, more/fewer, before/after · 3: simple adding and taking away",
+    shapes: "1: basic shapes and colours · 2: more shapes, colour + shape · 3: shapes in real things, sizes, sides",
+    thinking: "1: AB patterns, odd one out · 2: AAB/ABB patterns, groups · 3: ABC patterns, what goes together",
+    story: "1: who/what/where · 2: order of events, feelings · 3: why, and what might happen next",
+  };
+
+  const fileIn = h("input", { type: "file", accept: "application/json", hidden: true, onchange: (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    f.text().then((t) => {
+      try { const s = JSON.parse(t); if (!s.skills || !s.profile) throw 0; localStorage.setItem(STORE_KEY, JSON.stringify(s)); state = load(); applyTextSize(); alert("Progress loaded."); go("parent"); }
+      catch { alert("Sorry, that file could not be read."); }
+    });
+  } });
+
+  $app.replaceChildren(
+    h("header", { class: "top" }, h("div", { class: "brand" }, "🌈 ", brand(), " · Parent area"), h("button", { class: "link", onclick: () => go("home") }, "🏠 Back to child view")),
+    h("main", { class: "card" },
+      h("h1", {}, "Progress"),
+      h("div", { class: "stats" },
+        h("div", { class: "stat" }, h("b", {}, sessions.length), h("span", {}, "sessions completed")),
+        h("div", { class: "stat" }, h("b", {}, streak()), h("span", {}, "day streak")),
+        h("div", { class: "stat" }, h("b", {}, totalMin >= 60 ? `${Math.floor(totalMin / 60)}h ${totalMin % 60}m` : `${totalMin} min`), h("span", {}, "total play time")),
+        h("div", { class: "stat" }, h("b", {}, state.stickers.length), h("span", {}, "stickers won"))),
+
+      h("h2", {}, "Minutes per day (last 14 days)"),
+      h("div", { class: "bars", role: "img", "aria-label": "Minutes played per day for the last 14 days" }, days.map((d) =>
+        h("div", { class: "bar-col", title: `${d.title}: ${d.min} min` },
+          h("span", { class: "bar-val" }, d.min || ""),
+          h("div", { class: "bar", style: `height:${Math.round((d.min / maxMin) * 100)}%` }),
+          h("span", { class: "bar-label" }, d.label)))),
+
+      h("h2", {}, "Skills"),
+      h("p", { class: "muted" }, "Each skill has 3 levels. It moves up by itself when he gets about 8 in 10 right on the first try, and down if it is too hard. You can also set it here."),
+      h("table", { class: "skills" },
+        h("thead", {}, h("tr", {}, h("th", {}, "Skill"), h("th", {}, "Level"), h("th", {}, "Recent"), h("th", {}, "All-time"))),
+        h("tbody", {}, Object.entries(SKILLS).map(([k, sk]) => {
+          const s = state.skills[k];
+          const recent = s.history.slice(-12);
+          const acc = recent.length ? Math.round((recent.filter(Boolean).length / recent.length) * 100) + "%" : "–";
+          const all = s.attempts ? `${Math.round((s.correct / s.attempts) * 100)}% of ${s.attempts}` : "–";
+          return h("tr", {}, h("td", {}, `${sk.icon} ${sk.name}`, h("div", { class: "level-note" }, LEVEL_NOTES[k])), h("td", {}, levelSelect(k)), h("td", {}, acc), h("td", {}, all));
+        }))),
+      h("p", { class: "muted" }, `Tracing: next letter is ${LETTERS[state.tracePos % LETTERS.length]} (one new letter each day, A to Z).`),
+
+      h("h2", {}, "Recent sessions"),
+      sessions.length === 0 ? h("p", { class: "muted" }, "No sessions yet.") :
+        h("table", { class: "skills" },
+          h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", {}, "Min"), h("th", {}, "Stars"), h("th", {}, "Mood start → end"), h("th", {}, "Sticker"))),
+          h("tbody", {}, sessions.slice(-10).reverse().map((x) => h("tr", {},
+            h("td", {}, x.date), h("td", {}, x.minutes), h("td", {}, x.stars),
+            h("td", {}, `${moodLabel(x.mood)} → ${moodLabel(x.moodEnd)}`), h("td", {}, x.sticker || "–"))))),
+
+      h("h2", {}, "Settings"),
+      h("div", { class: "form" },
+        h("label", {}, "Child's name", nameInput),
+        h("label", {}, "Text size", sizeSel),
+        canSpeak ? h("label", {}, "Voice speed", rateSel) : null,
+        h("label", { class: "check" }, autoChk, "Read every question aloud automatically"),
+        h("label", { class: "check" }, soundChk, "Play happy sounds"),
+        h("button", { class: "btn primary", onclick: () => {
+          state.profile.name = nameInput.value.trim() || state.profile.name;
+          state.profile.textSize = sizeSel.value;
+          state.profile.speechRate = +rateSel.value;
+          state.profile.autoRead = autoChk.checked;
+          state.profile.sounds = soundChk.checked;
+          save(); applyTextSize(); alert("Settings saved.");
+        } }, "Save settings")),
+
+      h("h2", {}, "Backup"),
+      h("p", { class: "muted" }, "Progress is saved on this device and browser only. To move it to another device, download a backup and load it there."),
+      h("div", { class: "row" },
+        h("button", { class: "btn", onclick: () => {
+          const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+          const a = h("a", { href: URL.createObjectURL(blob), download: `pre-kg-backup-${todayStr()}.json` });
+          document.body.append(a); a.click(); a.remove();
+        } }, "⬇ Download backup"),
+        h("button", { class: "btn", onclick: () => fileIn.click() }, "⬆ Load backup"), fileIn,
+        h("button", { class: "btn danger", onclick: () => {
+          if (confirm("Delete ALL progress on this device? This cannot be undone.")) { localStorage.removeItem(STORE_KEY); state = defaultState(); applyTextSize(); go("home"); }
+        } }, "Reset all progress")),
+
+      h("h2", {}, "Tips for parents"),
+      h("ul", { class: "tips" },
+        h("li", {}, "Play at the same time each day, for example after a snack. Short and happy beats long and tired."),
+        h("li", {}, "Sit with him the first few times. Let him tap; you cheer."),
+        h("li", {}, "For tracing, a finger works well on a tablet. Show him to start at the top."),
+        h("li", {}, "After Story Time, ask: “What was your favourite part?” and “What happens next?”"),
+        h("li", {}, "Spot letters, numbers and shapes outside: on signs, plates, cars and food."),
+        h("li", {}, "If he is tired or grumpy, stop. The session continues where it stopped, the same day.")))
+  );
+}
+
+/* ---------------- start ---------------- */
+applyTextSize();
+go("home");

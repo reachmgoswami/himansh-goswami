@@ -1,0 +1,10 @@
+{
+  "name": "pre-kg-activities",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playful daily learning for a 5-year-old",
+  "scripts": {
+    "start": "node serve.js",
+    "stop": "lsof -ti tcp:8001 | xargs kill 2>/dev/null; echo 'Pre-KG Activities stopped.'"
+  }
+}
