@@ -1,0 +1,9 @@
+// Cloudflare: serve this folder as a static website (no server code).
+{
+  "name": "himansh-goswami",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./",
+    "not_found_handling": "404-page"
+  }
+}
