@@ -1,6 +1,7 @@
 /* Pre-KG Activities: a playful daily learning time for a 5-year-old.
    Everything is read aloud, answers are big picture tiles, and he earns stickers.
-   No accounts, no server: progress is saved in this browser (localStorage). */
+   Progress is saved in this browser (localStorage). Family pictures are kept online (functions/api/pictures/),
+   and the Parent area opens with a password checked by functions/api/parent.js. */
 
 const STORE_KEY = "preKG.v1";
 const $app = document.getElementById("app");
@@ -507,14 +508,57 @@ function finishSession() {
 
 /* ---------------- routing ---------------- */
 let currentScreen = "home";
+// The Parent area is unlocked with a password, and locks again as soon as you leave it.
+let parentUnlocked = false;
+let parentNoPassword = false; // no parent password set up yet (the area stays open, with a note)
+let parentPassword = "";      // kept only while the Parent area is open, to allow changing pictures
 function go(screen) {
+  if (screen !== "parent") { parentUnlocked = false; parentPassword = ""; }
   currentScreen = screen;
   stopSpeaking();
   if (!state.profile.name && screen !== "parent") return renderSetup();
-  ({ home: renderHome, session: renderSession, parent: renderParent, stickers: renderStickerBook })[screen]();
+  ({ home: renderHome, session: renderSession, parent: () => (parentUnlocked ? renderParent() : renderParentLock()), stickers: renderStickerBook })[screen]();
   window.scrollTo(0, 0);
 }
 const brand = () => `${state.profile.name ? state.profile.name + "’s" : "My"} Fun Learning`;
+
+// The live site has a login (and Log out); the local copy (npm start) does not.
+const logoutLink = () => (location.protocol === "https:" ? h("a", { class: "link", href: "logout" }, "Log out") : null);
+
+/* ---------------- screen: parent area lock ---------------- */
+function renderParentLock() {
+  const input = h("input", { type: "password", id: "parent-pw", autocomplete: "off" });
+  const msg = h("p", { class: "lock-msg", "aria-live": "polite" });
+  const btn = h("button", { class: "btn primary", type: "submit" }, "Open the Parent area");
+  const say = (text) => msg.replaceChildren(text);
+  const form = h("form", { class: "form", onsubmit: async (e) => {
+    e.preventDefault();
+    btn.disabled = true;
+    say("Checking…");
+    let r = null;
+    try {
+      r = await fetch("api/parent", { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: input.value }) });
+    } catch { /* no internet: handled below */ }
+    if (!form.isConnected) return; // he pressed Home while we were checking
+    if (r && r.status === 401) { location.href = "login"; return; }
+    // 501/404: no password (or no server) is set up, so the area opens with a note.
+    if (r && (r.ok || r.status === 501 || r.status === 404)) {
+      parentUnlocked = true; parentNoPassword = !r.ok; parentPassword = input.value;
+      return go("parent");
+    }
+    say(!r ? "Could not check the password. Check the internet connection and try again."
+      : r.status === 403 ? "That password is not right. Please try again." : "Something went wrong. Please try again.");
+    btn.disabled = false;
+    input.select();
+  } }, h("label", { for: "parent-pw" }, "Parent password", input), btn, msg);
+  $app.replaceChildren(
+    h("header", { class: "top" }, h("div", { class: "brand" }, "🌈 ", brand()), h("button", { class: "link", onclick: () => go("home") }, "🏠 Home")),
+    h("main", { class: "card narrow" },
+      h("h1", {}, "🔒 Parent area"),
+      h("p", { class: "muted" }, "This part is for grown-ups. Please type the parent password."),
+      form));
+  input.focus();
+}
 
 /* ---------------- screens: setup & home ---------------- */
 function renderSetup() {
@@ -558,15 +602,19 @@ function renderHome() {
       h("div", { class: "brand" }, "🌈 ", brand()),
       h("div", { class: "top-links" },
         h("button", { class: "link", onclick: openShare }, "📱 Other device"),
-        h("button", { class: "link", onclick: () => go("parent") }, "Parent area"))),
+        h("button", { class: "link", onclick: () => go("parent") }, "🔒 Parent area"),
+        logoutLink())),
     h("main", { class: "card" },
-      h("div", { class: "hello-row" },
-        h("h1", {}, `Hi, ${state.profile.name}! 👋`),
-        sayBtn(() => done ? `Hi ${state.profile.name}! You did a great job today!` : `Hi ${state.profile.name}! Are you ready to play and learn? Press the big green button!`)),
-      h("div", { class: "stats" },
-        h("div", { class: "stat" }, h("b", {}, `⭐ ${totalStars()}`), h("span", {}, "stars")),
-        h("button", { class: "stat stat-btn", onclick: () => go("stickers") }, h("b", {}, `🎁 ${state.stickers.length}`), h("span", {}, "stickers · open book")),
-        h("div", { class: "stat" }, h("b", {}, `🔥 ${s}`), h("span", {}, s === 1 ? "day in a row" : "days in a row"))),
+      h("div", { class: "home-hero" },
+        familyPhoto("home"),
+        h("div", { class: "hero-text" },
+          h("div", { class: "hello-row" },
+            h("h1", {}, `Hi, ${state.profile.name}! 👋`),
+            sayBtn(() => done ? `Hi ${state.profile.name}! You did a great job today!` : `Hi ${state.profile.name}! Are you ready to play and learn? Press the big green button!`)),
+          h("div", { class: "stats" },
+            h("div", { class: "stat" }, h("b", {}, `⭐ ${totalStars()}`), h("span", {}, "stars")),
+            h("button", { class: "stat stat-btn", onclick: () => go("stickers") }, h("b", {}, `🎁 ${state.stickers.length}`), h("span", {}, "stickers · open book")),
+            h("div", { class: "stat" }, h("b", {}, `🔥 ${s}`), h("span", {}, s === 1 ? "day in a row" : "days in a row"))))),
       main));
 }
 
@@ -877,6 +925,7 @@ function stepTrace(stage, { items, onDone, free }) {
 function stepWiggle(stage) {
   const step = stepById("wiggle");
   const moves = shuffle(C.moves).slice(0, 3);
+  const photo = familyPhoto("break"); // the same photo stays for all three moves
   let i = 0;
   const show = () => {
     const mv = moves[i];
@@ -901,7 +950,7 @@ function stepWiggle(stage) {
       };
       tick();
     }
-    stage.replaceChildren(stepTitle(step), progressDots(moves.length, i),
+    stage.replaceChildren(stepTitle(step), progressDots(moves.length, i), photo,
       h("div", { class: "move" },
         h("p", { class: "move-pic", "aria-hidden": "true" }, mv.pic),
         h("div", { class: "q-head center-row" }, h("h2", {}, mv.say), sayBtn(mv.say))),
@@ -996,6 +1045,7 @@ function renderCelebration(record) {
   confetti(40);
   const s = streak();
   $app.replaceChildren(h("main", { class: "card narrow center" },
+    familyPhoto("celebration"),
     h("p", { class: "big-emoji bounce", "aria-hidden": "true" }, record.sticker || "🌟"),
     h("h1", {}, `Well done, ${state.profile.name}!`),
     h("p", { class: "stars-big" }, `⭐ ${record.stars} stars today`),
@@ -1056,6 +1106,144 @@ async function openShare() {
       : "Anyone with this link can open the app. Progress is saved on each device separately."));
 }
 
+/* ---------------- family pictures (uploaded in the Parent area) ---------------- */
+const PLACE_NAMES = { login: "Login screen", home: "Home screen", break: "Wiggle Break", celebration: "“Well done” screen" };
+const Pics = {
+  list: [],
+  off: false, // no picture storage set up
+  loading: null,
+  load() {
+    this.loading = this.loading || fetch("api/pictures", { cache: "no-store" }).then(async (r) => {
+      if (r.ok) this.list = (await r.json()).pictures || [];
+      else if (r.status === 501 || r.status === 404) this.off = true;
+      else throw new Error();
+    }).catch(() => { this.loading = null; }); // no internet: try again next time
+    return this.loading;
+  },
+};
+// A random picture chosen for this place, or nothing. It appears once it has loaded.
+function familyPhoto(place) {
+  const box = h("figure", { class: `family-photo photo-${place}`, hidden: true });
+  Pics.load().then(() => {
+    const p = pickOne(Pics.list.filter((x) => x.places.includes(place)));
+    if (!p) return;
+    const img = h("img", { src: `api/pictures/${p.id}`, alt: "", width: p.width, height: p.height });
+    img.onload = () => { box.hidden = false; };
+    box.replaceChildren(img);
+  });
+  return box;
+}
+// Make a photo smaller before uploading: at most 1600 px on its longest side, JPEG, usually 200–450 KB.
+// Redrawing it also removes hidden details such as the place where the photo was taken.
+async function shrinkPicture(file) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch { throw new Error("This picture type can't be read here. Please choose a JPG or PNG photo."); }
+  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const width = Math.max(1, Math.round(bmp.width * scale)), height = Math.max(1, Math.round(bmp.height * scale));
+  const canvas = h("canvas", { width, height });
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, width, height); // see-through PNGs get a white background
+  ctx.drawImage(bmp, 0, 0, width, height);
+  bmp.close();
+  const toBlob = (q) => new Promise((res) => canvas.toBlob(res, "image/jpeg", q));
+  let q = 0.82, blob = await toBlob(q);
+  while (blob && blob.size > 450 * 1024 && q > 0.5) { q -= 0.1; blob = await toBlob(q); }
+  if (!blob) throw new Error("Sorry, this picture could not be prepared.");
+  return { blob, width, height };
+}
+
+// The "Pictures" part of the Parent area.
+function parentPicturesSection() {
+  const password = parentPassword; // a change still being saved must work even if the area is locked meanwhile
+  const send = async (url, options, type) => {
+    let r;
+    try { r = await fetch(url, { ...options, headers: { "X-Parent-Password": password, ...(type ? { "Content-Type": type } : {}) } }); }
+    catch { throw new Error("No internet connection. Please try again."); }
+    if (r.status === 401) throw new Error("Please log in again, then try once more.");
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "That did not work. Please try again.");
+    return j;
+  };
+  const status = h("p", { class: "pics-status", "aria-live": "polite" });
+  const say = (cls, text) => status.replaceChildren(h("span", { class: cls }, text));
+  const grid = h("div", { class: "pics-grid" });
+  const placeChecks = (places, onChange) => h("div", { class: "place-checks" }, Object.entries(PLACE_NAMES).map(([k, label]) =>
+    h("label", { class: "place-check" }, h("input", { type: "checkbox", checked: places.includes(k), onchange: (e) =>
+      onChange(Object.keys(PLACE_NAMES).filter((x) => (x === k ? e.target.checked : places.includes(x)))) }), label)));
+
+  function card(p) {
+    // Save a moment after the last tick, so several quick ticks are saved once.
+    let timer = null, chosen = p.places;
+    const checks = h("div", {});
+    const draw = () => checks.replaceChildren(placeChecks(chosen, (places) => {
+      chosen = places; draw();
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const sending = chosen;
+        try {
+          await send(`api/pictures/${p.id}`, { method: "POST", body: JSON.stringify({ places: sending }) }, "application/json");
+          p.places = sending;
+          say("good", "✅ Saved.");
+        } catch (e) { say("gentle", e.message); if (chosen === sending) { chosen = p.places; draw(); } }
+      }, 1200);
+    }), chosen.length ? null : h("p", { class: "muted" }, "Not shown anywhere yet."));
+    draw();
+    const del = h("button", { class: "btn small danger", onclick: async () => {
+      if (!confirm("Delete this picture? This cannot be undone.")) return;
+      clearTimeout(timer);
+      del.disabled = true;
+      try {
+        await send(`api/pictures/${p.id}`, { method: "DELETE" });
+        Pics.list = Pics.list.filter((x) => x !== p);
+        say("good", "Picture deleted.");
+        fill();
+      } catch (e) { say("gentle", e.message); del.disabled = false; }
+    } }, "Delete");
+    return h("div", { class: "pic-card" }, h("img", { src: `api/pictures/${p.id}`, alt: "", loading: "lazy" }), checks, del);
+  }
+  const fill = () => grid.replaceChildren(Pics.list.length ? Pics.list.slice().reverse().map(card) : h("p", { class: "muted" }, "No pictures yet."));
+
+  let newPlaces = ["home"];
+  const newChecks = h("div", {});
+  const drawNew = () => newChecks.replaceChildren(placeChecks(newPlaces, (places) => { newPlaces = places; drawNew(); }));
+  drawNew();
+  const upBtn = h("button", { class: "btn primary", onclick: () => fileIn.click() }, "📷 Upload pictures");
+  const fileIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, "aria-label": "Choose pictures", onchange: async () => {
+    const files = [...fileIn.files], places = newPlaces.join(","), problems = [];
+    fileIn.value = "";
+    upBtn.disabled = true;
+    let done = 0;
+    for (const [i, file] of files.entries()) {
+      say("muted", `Uploading picture ${i + 1} of ${files.length}…`);
+      try {
+        const { blob, width, height } = await shrinkPicture(file);
+        const { picture } = await send(`api/pictures?places=${places}&w=${width}&h=${height}`, { method: "POST", body: blob }, "image/jpeg");
+        Pics.list.push(picture);
+        done++;
+      } catch (e) { problems.push(`${file.name}: ${e.message}`); }
+    }
+    upBtn.disabled = false;
+    status.replaceChildren(
+      done ? h("span", { class: "good" }, `✅ ${done} ${done === 1 ? "picture" : "pictures"} added. `) : null,
+      problems.map((t) => h("span", { class: "gentle" }, t, " ")));
+    fill();
+  } });
+
+  const box = h("div", {}, h("p", { class: "muted" }, "Loading pictures…"));
+  Pics.load().then(() => {
+    if (Pics.off) return box.replaceChildren(h("p", { class: "notice" }, "Picture storage is not set up yet. See “Family pictures” in the README."));
+    if (!Pics.loading) return box.replaceChildren(h("p", { class: "notice" }, "Could not load the pictures. Check the internet connection and open the Parent area again."));
+    fill();
+    box.replaceChildren(
+      h("div", { class: "pics-upload" },
+        h("p", { class: "label" }, "New pictures will show on:"), newChecks, upBtn, fileIn,
+        h("p", { class: "muted" }, "You can choose several at once. Any size is fine: the app makes each photo smaller first.")),
+      status, grid);
+  });
+  return box;
+}
+
 /* ---------------- parent area ---------------- */
 function renderParent() {
   const sessions = state.sessions.filter((x) => !x.partial);
@@ -1098,9 +1286,10 @@ function renderParent() {
   } });
 
   $app.replaceChildren(
-    h("header", { class: "top" }, h("div", { class: "brand" }, "🌈 ", brand(), " · Parent area"), h("button", { class: "link", onclick: () => go("home") }, "🏠 Back to child view")),
+    h("header", { class: "top" }, h("div", { class: "brand" }, "🌈 ", brand(), " · Parent area"), h("div", { class: "top-links" }, h("button", { class: "link", onclick: () => go("home") }, "🔒 Lock and go back"), logoutLink())),
     h("main", { class: "card" },
       h("h1", {}, "Progress"),
+      parentNoPassword ? h("p", { class: "notice" }, "🔓 The Parent area has no password yet, so anyone can open it. To add one, set PARENT_PASSWORD (see the README).") : null,
       h("div", { class: "stats" },
         h("div", { class: "stat" }, h("b", {}, sessions.length), h("span", {}, "sessions completed")),
         h("div", { class: "stat" }, h("b", {}, streak()), h("span", {}, "day streak")),
@@ -1135,6 +1324,11 @@ function renderParent() {
             h("td", {}, x.date), h("td", {}, x.minutes), h("td", {}, x.stars),
             h("td", {}, `${moodLabel(x.mood)} → ${moodLabel(x.moodEnd)}`), h("td", {}, x.sticker || "–"))))),
 
+      h("h2", {}, "Pictures"),
+      h("p", { class: "muted" }, "Add family pictures and choose where each one shows. When a place has several, a different one is picked each time."),
+      h("p", { class: "muted" }, "⚠️ Pictures for the Login screen can be seen by anyone who has the site's address, because that screen shows before logging in. All other pictures are only seen after logging in."),
+      parentPicturesSection(),
+
       h("h2", {}, "Settings"),
       h("div", { class: "form" },
         h("label", {}, "Child's name", nameInput),
@@ -1152,7 +1346,7 @@ function renderParent() {
         } }, "Save settings")),
 
       h("h2", {}, "Backup"),
-      h("p", { class: "muted" }, "Progress is saved on this device and browser only. To move it to another device, download a backup and load it there."),
+      h("p", { class: "muted" }, "Progress is saved on this device and browser only (pictures are not part of it). To move it to another device, download a backup and load it there."),
       h("div", { class: "row" },
         h("button", { class: "btn", onclick: () => {
           const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });

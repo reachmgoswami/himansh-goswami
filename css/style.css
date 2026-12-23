@@ -217,7 +217,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px s
 pre.cmd { display: inline-block; background: #2b2d42; color: #fff; padding: 0.5rem 1rem; border-radius: 8px; }
 
 /* setup & parent (calmer, smaller) */
-input[type="text"], select { font: inherit; padding: 0.6rem 0.8rem; border: 3px solid var(--line); border-radius: 12px; width: 100%; max-width: 360px; background: #fff; }
+input[type="text"], input[type="password"], select { font: inherit; padding: 0.6rem 0.8rem; border: 3px solid var(--line); border-radius: 12px; width: 100%; max-width: 360px; background: #fff; }
 .form { display: grid; gap: 0.8rem; max-width: 460px; }
 .form label { display: grid; gap: 0.3rem; font-weight: bold; font-size: 0.9rem; }
 .form label.check { display: flex; align-items: center; gap: 0.6rem; font-weight: normal; }
@@ -232,6 +232,37 @@ table.skills select { padding: 0.3rem 0.5rem; font-size: 0.85rem; width: auto; }
 .bar-val { font-size: 0.65rem; color: var(--muted); }
 .bar-label { font-size: 0.7rem; color: var(--muted); }
 .tips li { margin: 0.4rem 0; }
+
+.lock-msg { color: var(--gentle); font-weight: bold; min-height: 1.5em; margin: 0; }
+.notice { background: var(--gentle-soft); color: var(--gentle); border-radius: 14px; padding: 0.6rem 1rem; }
+.btn.small { min-height: 2.4rem; padding: 0.25rem 1rem; font-size: 0.85rem; }
+
+/* family pictures */
+.family-photo { margin: 0 0 1rem; }
+.family-photo img { display: block; width: auto; height: auto; max-width: 100%; max-height: 280px; margin: 0 auto; border: 4px solid #ffe3a3; border-radius: var(--radius); }
+.home-hero { display: flex; align-items: center; gap: 1.4rem; }
+.home-hero .family-photo { flex: 0 1 auto; max-width: 40%; margin: 0; }
+.hero-text { flex: 1; min-width: 0; }
+.pics-upload { background: var(--accent-soft); border-radius: 18px; padding: 0.7rem 1rem; }
+.pics-upload .label { margin-top: 0; }
+.place-checks { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; margin: 0.3rem 0; }
+.place-check { font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
+.place-check input { width: 1.2rem; height: 1.2rem; }
+.pics-status { min-height: 1.5em; font-weight: bold; }
+.pics-status .good { color: var(--good); }
+.pics-status .gentle { color: var(--gentle); }
+.pics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.8rem; }
+.pic-card { border: 3px solid var(--line); border-radius: 18px; padding: 0.6rem; }
+.pic-card img { display: block; width: 100%; height: 160px; object-fit: cover; border-radius: 12px; }
+.pic-card .place-checks { flex-direction: column; }
+@media (max-width: 760px) {
+  .home-hero { flex-direction: column; align-items: stretch; }
+  .home-hero .family-photo { max-width: 100%; }
+  .hero-text .stats { grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
+  .hero-text .stat { padding: 0.4rem 0.5rem; }
+  .hero-text .stat b { font-size: 1.15rem; }
+  .hero-text .stat span { font-size: 0.7rem; line-height: 1.3; }
+}
 
 @media (max-width: 600px) {
   .card { padding: 1rem; }

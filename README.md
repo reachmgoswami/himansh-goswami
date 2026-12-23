@@ -2,7 +2,7 @@
 
 A playful daily learning time for a **5-year-old**, about **25 minutes a day**.
 Everything is **read aloud**, answers are **big picture tiles**, and he wins **stars and stickers**.
-It is built the same way as the Autism Activities app: plain HTML/CSS/JS, no accounts, progress saved in the browser.
+It is built the same way as the Autism Activities app: plain HTML/CSS/JS, with progress saved in the browser.
 
 ## A daily session
 
@@ -26,7 +26,7 @@ It is built the same way as the Autism Activities app: plain HTML/CSS/JS, no acc
 - If he stops halfway, the session **continues where it stopped** the same day.
 
 ## Parent area
-Top right of the home screen: days played, streak, minutes per day, each skill's level (with what each level covers, and you can change it), moods, stickers, settings (name, text size, voice speed, auto read-aloud on/off, sounds on/off), backup/restore, and tips.
+Top right of the home screen: days played, streak, minutes per day, each skill's level (with what each level covers, and you can change it), moods, stickers, settings (name, text size, voice speed, auto read-aloud on/off, sounds on/off), family pictures, backup/restore, and tips. It opens with the parent password.
 
 ## Run it on this Mac (and on an iPad/phone at home)
 In Terminal, inside the `Pre-KG Activities` folder:
@@ -44,13 +44,41 @@ Live at **https://himansh-goswami.pages.dev** (Cloudflare Pages, connected to th
 `reachmgoswami/himansh-goswami`). Every push to `main` redeploys it automatically.
 
 ## Login (live site)
-The live site asks for a username and password before anything loads. The check runs on Cloudflare
+The live site opens with a login page. After logging in, the device stays logged in for 60 days (there is a
+**Log out** link on the home screen and in the Parent area). The check runs on Cloudflare
 (`functions/_middleware.js`); the username and password are NOT in the code. Set them in Cloudflare:
 Workers & Pages → himansh-goswami → Settings → Variables and Secrets → add `APP_USERNAME` (Text) and
 `APP_PASSWORD` (Secret), for Production. Then redeploy (Deployments → ⋯ → Retry deployment).
-To change the password later, edit `APP_PASSWORD` and redeploy. The local `npm start` version has no login.
+To change the password later, edit `APP_PASSWORD` and redeploy; this logs every device out.
+The local `npm start` version has no login.
+
+## Parent password
+The Parent area asks for its own password, and locks again as soon as you leave it.
+- **Live site:** in the same Variables and Secrets page, add `PARENT_PASSWORD` (Secret), then redeploy.
+- **`npm start`:** copy `.env.example` to `.env` and put the password after `PARENT_PASSWORD=`.
+
+Until it is set, the Parent area opens without a password and shows a note about it.
+
+## Family pictures
+In the Parent area, **Pictures → 📷 Upload pictures** adds photos (several at once is fine). Tick where each one
+shows: **Login screen**, **Home screen**, **Wiggle Break** and the **“Well done” screen**. When a place has several
+pictures, a different one is picked each time. You can change the ticks or delete a picture at any time.
+
+One-time setup in Cloudflare (pictures are kept in Cloudflare KV storage):
+1. **Storage & Databases → KV → Create** a namespace, for example `himansh-pictures`.
+2. **Workers & Pages → himansh-goswami → Settings → Bindings → Add → KV namespace**:
+   variable name `PROGRESS`, namespace `himansh-pictures` (for Production).
+3. Redeploy.
+
+- **Size:** the app makes each photo smaller before uploading (up to 1600 pixels, usually 200–450 KB). This also
+  removes hidden details such as where the photo was taken. Up to 300 pictures.
+- **Privacy:** pictures for the **Login screen** can be seen by anyone who has the site's address, because that screen
+  shows before logging in. All other pictures are only sent to logged-in devices. Pictures are never put in GitHub.
+- A new or deleted picture can take about a minute to change on other devices.
+- iPhone photos in HEIC format: choose them on the iPhone or iPad itself, or save them as JPG first.
+- With `npm start`, pictures are kept in `.data/` on that computer, separate from the live site.
 
 ## Good to know
-- Progress is saved on the device and browser he uses. Use *Download backup* / *Load backup* to move it.
+- Progress is saved on the device and browser he uses. Use *Download backup* / *Load backup* to move it. (Pictures are online, so they show on every device.)
 - Read-aloud uses the device's built-in voice. Chrome, Safari or Edge work best. On iPad, turn the silent switch off.
 - **Adding content:** open `js/content.js`. For stories, copy an existing one and give it a new `id`. **The first answer option is always the correct one** (the app mixes the order). Stories about things he loves work best.
