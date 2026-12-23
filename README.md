@@ -2,7 +2,7 @@
 
 A playful daily learning time for a **5-year-old**, about **25 minutes a day**.
 Everything is **read aloud**, answers are **big picture tiles**, and he wins **stars and stickers**.
-It is built the same way as the Autism Activities app: plain HTML/CSS/JS, with progress saved in the browser.
+It is built the same way as the Autism Activities app: plain HTML/CSS/JS, with progress saved in the browser and online.
 
 ## A daily session
 
@@ -59,16 +59,25 @@ The Parent area asks for its own password, and locks again as soon as you leave 
 
 Until it is set, the Parent area opens without a password and shows a note about it.
 
+## Progress on every device (online storage)
+Progress is saved in the browser **and** online, so stars, stickers, levels and an unfinished session are the same on
+every device where he logs in. The same storage also holds the family pictures. One-time setup in Cloudflare:
+1. **Storage & Databases → KV → Create** a namespace, for example `himansh-progress`.
+2. **Workers & Pages → himansh-goswami → Settings → Bindings → Add → KV namespace**:
+   variable name `PROGRESS`, namespace `himansh-progress` (for Production).
+3. Redeploy. The Parent area then says “Progress is saved online”.
+
+Until this is set up, the app still works and saves on each device. Afterwards, open the app once on each device he
+used before: its progress goes online by itself. If two devices were used at different times, the finished sessions of
+both are kept (`js/merge.js`). Without internet the app keeps saving on the device and goes online later.
+With `npm start`, the devices at home share progress through `.data/` on that computer, separate from the live site.
+
 ## Family pictures
 In the Parent area, **Pictures → 📷 Upload pictures** adds photos (several at once is fine). Tick where each one
 shows: **Login screen**, **Home screen**, **Wiggle Break** and the **“Well done” screen**. When a place has several
 pictures, a different one is picked each time. You can change the ticks or delete a picture at any time.
 
-One-time setup in Cloudflare (pictures are kept in Cloudflare KV storage):
-1. **Storage & Databases → KV → Create** a namespace, for example `himansh-pictures`.
-2. **Workers & Pages → himansh-goswami → Settings → Bindings → Add → KV namespace**:
-   variable name `PROGRESS`, namespace `himansh-pictures` (for Production).
-3. Redeploy.
+Pictures need the online storage described above.
 
 - **Size:** the app makes each photo smaller before uploading (up to 1600 pixels, usually 200–450 KB). This also
   removes hidden details such as where the photo was taken. Up to 300 pictures.
@@ -79,6 +88,6 @@ One-time setup in Cloudflare (pictures are kept in Cloudflare KV storage):
 - With `npm start`, pictures are kept in `.data/` on that computer, separate from the live site.
 
 ## Good to know
-- Progress is saved on the device and browser he uses. Use *Download backup* / *Load backup* to move it. (Pictures are online, so they show on every device.)
+- **Reset all progress** in the Parent area deletes it on every device. *Download backup* first if you may want it back.
 - Read-aloud uses the device's built-in voice. Chrome, Safari or Edge work best. On iPad, turn the silent switch off.
 - **Adding content:** open `js/content.js`. For stories, copy an existing one and give it a new `id`. **The first answer option is always the correct one** (the app mixes the order). Stories about things he loves work best.

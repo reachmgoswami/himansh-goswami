@@ -1,6 +1,7 @@
 /* Pre-KG Activities: a playful daily learning time for a 5-year-old.
    Everything is read aloud, answers are big picture tiles, and he earns stickers.
-   Progress is saved in this browser (localStorage). Family pictures are kept online (functions/api/pictures/),
+   Progress is saved in this browser (localStorage) and online (functions/api/progress.js), so it is the same on
+   every device. Family pictures are kept online (functions/api/pictures/),
    and the Parent area opens with a password checked by functions/api/parent.js. */
 
 const STORE_KEY = "preKG.v1";
@@ -77,6 +78,7 @@ const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matche
 function defaultState() {
   return {
     version: 1,
+    updatedAt: 0, // when this copy last changed (ms), used to merge progress from different devices
     profile: { name: "", speechRate: 0.9, sounds: true, autoRead: true, textSize: "large" },
     skills: Object.fromEntries(Object.keys(SKILLS).map((k) => [k, { level: 1, history: [], attempts: 0, correct: 0 }])),
     seen: {},
@@ -86,18 +88,91 @@ function defaultState() {
     current: null,
   };
 }
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+// Fill in defaults, and give progress saved by older versions the ids that merging needs.
+function normalize(s) {
+  const d = defaultState();
+  if (!s || typeof s !== "object") return d;
+  const out = { ...d, ...s, profile: { ...d.profile, ...s.profile }, skills: { ...d.skills, ...s.skills } };
+  out.sessions = (s.sessions || []).map((x, i) => (x.id ? x : { ...x, id: `old-${i}-${x.date}-${x.minutes}-${x.stars}` }));
+  if (out.current && !out.current.id) out.current = { ...out.current, id: `old-open-${out.current.date}` };
+  return out;
+}
 function load() {
-  try {
-    const s = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (!s) return defaultState();
-    const d = defaultState();
-    return { ...d, ...s, profile: { ...d.profile, ...s.profile }, skills: { ...d.skills, ...s.skills } };
-  } catch (e) {
-    return defaultState();
-  }
+  try { return normalize(JSON.parse(localStorage.getItem(STORE_KEY))); }
+  catch (e) { return defaultState(); }
 }
 let state = load();
-function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+function save() {
+  state.updatedAt = Date.now();
+  localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  Sync.soon();
+}
+
+/* ---------------- online saving (same progress on every device) ---------------- */
+// The server keeps one copy and merges in what each device sends; this device merges the answer the same way
+// (js/merge.js), so nothing done here while a save was on its way can get lost.
+const Sync = {
+  status: "unknown", // unknown | on | off (no online storage) | offline | error
+  lastOk: null, timer: null, running: null, again: false, lastPush: 0,
+  // Cloudflare's free plan allows 1,000 saves a day, so during a session we save online at most once a minute.
+  // Going home, finishing and closing the app save at once.
+  soon() {
+    clearTimeout(this.timer);
+    const gap = currentScreen === "session" ? Math.max(1500, 60000 - (Date.now() - this.lastPush)) : 1500;
+    this.timer = setTimeout(() => this.push(), gap);
+  },
+  push(closing = false) {
+    clearTimeout(this.timer);
+    if (location.protocol === "file:" || this.status === "off") return Promise.resolve();
+    if (this.running) { this.again = true; return this.running; }
+    this.lastPush = Date.now();
+    this.running = this.send(closing).finally(() => {
+      this.running = null;
+      if (this.again) { this.again = false; this.soon(); }
+      const el = document.getElementById("sync-status");
+      if (el) el.replaceWith(syncBadge());
+    });
+    return this.running;
+  },
+  async send(closing) {
+    try {
+      const body = JSON.stringify({ state });
+      const r = await fetch("api/progress", {
+        method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body,
+        keepalive: closing && body.length < 60000, // browsers only allow small requests while closing
+      });
+      if (r.status === 404 || r.status === 501) { this.status = "off"; return; }
+      // Logged out: ask to log in again, but never in the middle of a game (his work is saved on this device).
+      if (r.status === 401 && currentScreen === "home") { location.href = "login"; return; }
+      if (!r.ok) { this.status = "error"; return; }
+      const online = (await r.json()).state;
+      const { mergeStates } = await import("./merge.js");
+      this.status = "on";
+      this.lastOk = new Date();
+      if (!online || currentScreen === "session") return; // in a session: picked up when he goes home
+      const merged = JSON.stringify(normalize(mergeStates(state, online)));
+      if (merged === JSON.stringify(state)) return;
+      state = JSON.parse(merged);
+      localStorage.setItem(STORE_KEY, merged);
+      applyTextSize();
+      if (currentScreen === "home") go("home");
+    } catch (e) {
+      this.status = navigator.onLine ? "error" : "offline";
+    }
+  },
+};
+document.addEventListener("visibilitychange", () => Sync.push(document.visibilityState === "hidden"));
+window.addEventListener("online", () => Sync.push());
+function syncBadge() {
+  return h("p", { id: "sync-status", class: "muted" }, {
+    on: `☁️ Progress is saved online${Sync.lastOk ? ` (last saved ${Sync.lastOk.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})` : ""}. It is the same on every device.`,
+    off: "💾 Progress is saved on this device only. (Online saving is not set up yet: see the README.)",
+    offline: "📴 No internet right now. Progress is saved on this device and will go online later.",
+    error: "⚠️ Could not save online just now. Progress is saved on this device, and the app will try again.",
+    unknown: "☁️ Checking online saving…",
+  }[Sync.status]);
+}
 function applyTextSize() { document.documentElement.dataset.size = state.profile.textSize; }
 
 /* ---------------- voice ---------------- */
@@ -446,14 +521,14 @@ function startOrResume() {
   const t = todayStr();
   if (state.current && state.current.date !== t) {
     if ((state.current.seconds || 0) > 60) {
-      state.sessions.push({ date: state.current.date, partial: true, minutes: Math.round(state.current.seconds / 60), stars: 0, results: summarize(state.current.results) });
+      state.sessions.push({ id: state.current.id, date: state.current.date, partial: true, minutes: Math.round(state.current.seconds / 60), stars: 0, results: summarize(state.current.results) });
     }
     state.current = null;
   }
   if (!state.current) {
     const story = pickStory(state.skills.story.level);
     state.seen[story] = t;
-    state.current = { date: t, step: 0, story, trace: traceItems(), results: {}, traced: 0, seconds: 0, mood: null, moodEnd: null, sticker: null };
+    state.current = { id: newId(), date: t, step: 0, story, trace: traceItems(), results: {}, traced: 0, seconds: 0, mood: null, moodEnd: null, sticker: null };
   }
   save();
   go("session");
@@ -496,7 +571,7 @@ function finishSession() {
   state.tracePos++;
   if (cur.sticker) state.stickers.push(cur.sticker);
   const record = {
-    date: cur.date, minutes: Math.max(1, Math.round((cur.seconds || 0) / 60)), stars: sessionStars(cur),
+    id: cur.id, finishedAt: new Date().toISOString(), date: cur.date, minutes: Math.max(1, Math.round((cur.seconds || 0) / 60)), stars: sessionStars(cur),
     results: summarize(cur.results), traced: cur.traced || 0, mood: cur.mood, moodEnd: cur.moodEnd,
     story: cur.story, sticker: cur.sticker, levelChanges: changes,
   };
@@ -504,6 +579,7 @@ function finishSession() {
   state.current = null;
   save();
   renderCelebration(record);
+  Sync.push();
 }
 
 /* ---------------- routing ---------------- */
@@ -513,12 +589,14 @@ let parentUnlocked = false;
 let parentNoPassword = false; // no parent password set up yet (the area stays open, with a note)
 let parentPassword = "";      // kept only while the Parent area is open, to allow changing pictures
 function go(screen) {
+  const leftSession = currentScreen === "session" && screen !== "session";
   if (screen !== "parent") { parentUnlocked = false; parentPassword = ""; }
   currentScreen = screen;
   stopSpeaking();
   if (!state.profile.name && screen !== "parent") return renderSetup();
   ({ home: renderHome, session: renderSession, parent: () => (parentUnlocked ? renderParent() : renderParentLock()), stickers: renderStickerBook })[screen]();
   window.scrollTo(0, 0);
+  if (leftSession) Sync.push();
 }
 const brand = () => `${state.profile.name ? state.profile.name + "’s" : "My"} Fun Learning`;
 
@@ -543,7 +621,11 @@ function renderParentLock() {
     if (r && r.status === 401) { location.href = "login"; return; }
     // 501/404: no password (or no server) is set up, so the area opens with a note.
     if (r && (r.ok || r.status === 501 || r.status === 404)) {
-      parentUnlocked = true; parentNoPassword = !r.ok; parentPassword = input.value;
+      const typed = input.value;
+      say("Getting the latest progress…");
+      await Promise.race([Sync.push(), new Promise((ok) => setTimeout(ok, 3000))]);
+      if (!form.isConnected) return;
+      parentUnlocked = true; parentNoPassword = !r.ok; parentPassword = typed;
       return go("parent");
     }
     say(!r ? "Could not check the password. Check the internet connection and try again."
@@ -1041,7 +1123,7 @@ function stepStickers(stage) {
 }
 
 function renderCelebration(record) {
-  currentScreen = "home";
+  currentScreen = "celebration";
   confetti(40);
   const s = streak();
   $app.replaceChildren(h("main", { class: "card narrow center" },
@@ -1279,9 +1361,18 @@ function renderParent() {
 
   const fileIn = h("input", { type: "file", accept: "application/json", hidden: true, onchange: (e) => {
     const f = e.target.files[0]; if (!f) return;
-    f.text().then((t) => {
-      try { const s = JSON.parse(t); if (!s.skills || !s.profile) throw 0; localStorage.setItem(STORE_KEY, JSON.stringify(s)); state = load(); applyTextSize(); alert("Progress loaded."); go("parent"); }
-      catch { alert("Sorry, that file could not be read."); }
+    fileIn.value = "";
+    f.text().then(async (t) => {
+      try {
+        const s = JSON.parse(t);
+        if (!s.skills || !s.profile) throw 0;
+        const { mergeStates } = await import("./merge.js");
+        // Add the backup to what is here. Sessions deleted by a reset come back under a new id ("…~r").
+        const backup = normalize(s), gone = new Set(state.deleted || []);
+        const restored = backup.sessions.map((x) => { let id = x.id; while (gone.has(id)) id += "~r"; return { ...x, id }; });
+        state = normalize(mergeStates(state, { ...backup, sessions: restored, deleted: [], resetAt: state.resetAt, current: null }));
+        save(); applyTextSize(); alert("Backup loaded."); go("parent");
+      } catch { alert("Sorry, that file could not be read."); }
     });
   } });
 
@@ -1290,6 +1381,7 @@ function renderParent() {
     h("main", { class: "card" },
       h("h1", {}, "Progress"),
       parentNoPassword ? h("p", { class: "notice" }, "🔓 The Parent area has no password yet, so anyone can open it. To add one, set PARENT_PASSWORD (see the README).") : null,
+      syncBadge(),
       h("div", { class: "stats" },
         h("div", { class: "stat" }, h("b", {}, sessions.length), h("span", {}, "sessions completed")),
         h("div", { class: "stat" }, h("b", {}, streak()), h("span", {}, "day streak")),
@@ -1342,11 +1434,12 @@ function renderParent() {
           state.profile.speechRate = +rateSel.value;
           state.profile.autoRead = autoChk.checked;
           state.profile.sounds = soundChk.checked;
+          state.profile.savedAt = Date.now();
           save(); applyTextSize(); alert("Settings saved.");
         } }, "Save settings")),
 
       h("h2", {}, "Backup"),
-      h("p", { class: "muted" }, "Progress is saved on this device and browser only (pictures are not part of it). To move it to another device, download a backup and load it there."),
+      h("p", { class: "muted" }, "Progress is saved online by itself. A backup is an extra copy to keep; loading one adds its sessions to what is here. Pictures are not part of it."),
       h("div", { class: "row" },
         h("button", { class: "btn", onclick: () => {
           const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -1355,7 +1448,11 @@ function renderParent() {
         } }, "⬇ Download backup"),
         h("button", { class: "btn", onclick: () => fileIn.click() }, "⬆ Load backup"), fileIn,
         h("button", { class: "btn danger", onclick: () => {
-          if (confirm("Delete ALL progress on this device? This cannot be undone.")) { localStorage.removeItem(STORE_KEY); state = defaultState(); applyTextSize(); go("home"); }
+          if (!confirm("Delete ALL progress, on EVERY device? This cannot be undone.")) return;
+          // Remember what was deleted, so other devices delete it too. His name and settings stay.
+          const deleted = [...(state.deleted || []), ...state.sessions.map((x) => x.id), ...(state.current ? [state.current.id] : [])];
+          state = { ...defaultState(), profile: state.profile, deleted, resetAt: Date.now() };
+          save(); go("home");
         } }, "Reset all progress")),
 
       h("h2", {}, "Tips for parents"),
@@ -1371,4 +1468,9 @@ function renderParent() {
 
 /* ---------------- start ---------------- */
 applyTextSize();
-go("home");
+if (state.profile.name) { go("home"); Sync.push(); }
+else {
+  // A new device: look for his progress online first, before asking for a name.
+  $app.replaceChildren(h("p", { class: "big-emoji center" }, "🌈"));
+  Promise.race([Sync.push(), new Promise((ok) => setTimeout(ok, 4000))]).then(() => { if (!state.profile.name) go("home"); });
+}

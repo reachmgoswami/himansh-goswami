@@ -33,8 +33,8 @@ const lan = lanAddress();
 const networkUrl = lan ? `http://${lan}:${PORT}/` : null;
 
 // The same code as the live site (functions/api/) answers /api/... here too. Instead of Cloudflare KV,
-// pictures are kept in .data/ on this computer, which is not put in git.
-const DATA_DIR = path.join(ROOT, ".data", "pictures");
+// pictures and progress are kept in .data/ on this computer, which is not put in git.
+const DATA_DIR = path.join(ROOT, ".data");
 const dataFile = (key) => path.join(DATA_DIR, key.replace(/[^a-z0-9-]/gi, "_"));
 const localKV = {
   async list({ prefix }) {
@@ -43,21 +43,22 @@ const localKV = {
     const keys = names.map((n) => JSON.parse(fs.readFileSync(path.join(DATA_DIR, n), "utf8")));
     return { keys: keys.filter((k) => k.name.startsWith(prefix)) };
   },
+  async get(key) { try { return JSON.parse(fs.readFileSync(dataFile(key), "utf8")); } catch { return null; } },
   async getWithMetadata(key) {
     try { return { value: fs.readFileSync(dataFile(key)), metadata: JSON.parse(fs.readFileSync(dataFile(key) + ".json", "utf8")).metadata }; }
     catch { return { value: null, metadata: null }; }
   },
-  async put(key, value, { metadata }) {
+  async put(key, value, { metadata } = {}) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(dataFile(key), Buffer.from(value));
     fs.writeFileSync(dataFile(key) + ".json", JSON.stringify({ name: key, metadata }));
   },
   async delete(key) { for (const f of [dataFile(key), dataFile(key) + ".json"]) fs.rmSync(f, { force: true }); },
 };
-const MAX_BODY = 4 * 1024 * 1024;
+const MAX_BODY = 5 * 1024 * 1024;
 async function api(req, res, urlPath) {
   const [, , name, id] = urlPath.split("/");
-  const file = name === "parent" && !id ? "parent.js" : name === "pictures" ? (id ? "pictures/[id].js" : "pictures/index.js") : null;
+  const file = (name === "parent" || name === "progress") && !id ? `${name}.js` : name === "pictures" ? (id ? "pictures/[id].js" : "pictures/index.js") : null;
   const handler = file && (await import(`./functions/api/${file}`))[`onRequest${req.method[0]}${req.method.slice(1).toLowerCase()}`];
   if (!handler) { res.writeHead(404); return res.end("Not found"); }
   const chunks = [];
