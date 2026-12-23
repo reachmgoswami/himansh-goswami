@@ -208,20 +208,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px s
 .confetti span { position: absolute; top: -3rem; animation: fall 1.8s ease-in forwards; }
 @keyframes fall { to { transform: translateY(110vh) rotate(540deg); } }
 
-/* overlay / share */
-.overlay { position: fixed; inset: 0; background: rgba(43, 45, 66, 0.35); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 10; overflow-y: auto; }
-.overlay .card { margin: auto; }
-.qr { width: min(280px, 70vw); margin: 0.75rem auto; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.qr svg { display: block; width: 100%; height: auto; }
-.share-url { font-family: Menlo, Consolas, monospace; font-weight: bold; color: var(--accent); word-break: break-all; }
-pre.cmd { display: inline-block; background: #2b2d42; color: #fff; padding: 0.5rem 1rem; border-radius: 8px; }
-
 /* setup & parent (calmer, smaller) */
 input[type="text"], input[type="password"], select { font: inherit; padding: 0.6rem 0.8rem; border: 3px solid var(--line); border-radius: 12px; width: 100%; max-width: 360px; background: #fff; }
 .form { display: grid; gap: 0.8rem; max-width: 460px; }
 .form label { display: grid; gap: 0.3rem; font-weight: bold; font-size: 0.9rem; }
 .form label.check { display: flex; align-items: center; gap: 0.6rem; font-weight: normal; }
 .form input[type="checkbox"] { width: 1.3rem; height: 1.3rem; }
+@media (max-width: 560px) { table.skills { display: block; overflow-x: auto; } }
 table.skills { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 table.skills th, table.skills td { text-align: left; padding: 0.5rem; border-bottom: 2px solid var(--line); vertical-align: top; }
 table.skills select { padding: 0.3rem 0.5rem; font-size: 0.85rem; width: auto; }
@@ -236,6 +229,19 @@ table.skills select { padding: 0.3rem 0.5rem; font-size: 0.85rem; width: auto; }
 .lock-msg { color: var(--gentle); font-weight: bold; min-height: 1.5em; margin: 0; }
 .notice { background: var(--gentle-soft); color: var(--gentle); border-radius: 14px; padding: 0.6rem 1rem; }
 .btn.small { min-height: 2.4rem; padding: 0.25rem 1rem; font-size: 0.85rem; }
+
+.table-scroll { overflow-x: auto; }
+
+/* session details */
+.d-key { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; font-size: 0.85rem; color: var(--muted); }
+.d-game { border-top: 3px dashed var(--line); margin-top: 0.9rem; padding-top: 0.5rem; }
+.d-game h3 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 1rem; margin: 0.3rem 0; font-size: 1.1rem; }
+.d-score, .d-more { font-size: 0.85rem; font-weight: normal; color: var(--muted); }
+.d-more b { color: var(--good); }
+.d-wrong { color: var(--gentle); font-weight: bold; }
+.d-list { list-style: none; padding: 0; margin: 0.3rem 0; }
+.d-list li { display: flex; gap: 0.6rem; padding: 0.35rem 0; }
+.d-list p { margin: 0; }
 
 /* family pictures */
 .family-photo { margin: 0 0 1rem; }

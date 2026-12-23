@@ -18,7 +18,9 @@ It is built the same way as the Autism Activities app: plain HTML/CSS/JS, with p
 | 8 | 📚 Story Time | 5 min | Listens to a short picture story page by page, then answers questions (who, what, where, why, feelings) |
 | 9 | 🎁 Sticker Time | 1 min | Opens a present to win a sticker for his **Sticker Book** |
 
-- **Questions are made fresh every day** for letters, numbers, shapes and puzzles, so the games never run out.
+- **Nothing repeats until everything has been used.** Each game has a fixed list of questions (`DECKS` in `js/app.js`). The
+  app remembers what he has seen, on every device, and starts a list again only when all of it has been used. Questions
+  come from his level and easier ones, never from harder levels. All stories are used before one comes again.
 - **12 picture stories** over 3 levels, in `js/content.js`.
 - **Gentle mistakes:** a wrong tap wobbles and says “Try again”, with a hint. After two tries the app shows the answer. A star is earned for each answer right on the first try and for each good tracing.
 - **Adapts by itself:** each skill has 3 levels. About 8 in 10 right on the first try moves it up; under half moves it down.
@@ -26,7 +28,7 @@ It is built the same way as the Autism Activities app: plain HTML/CSS/JS, with p
 - If he stops halfway, the session **continues where it stopped** the same day.
 
 ## Parent area
-Top right of the home screen: days played, streak, minutes per day, each skill's level (with what each level covers, and you can change it), moods, stickers, settings (name, text size, voice speed, auto read-aloud on/off, sounds on/off), family pictures, backup/restore, and tips. It opens with the parent password.
+Top right of the home screen: days played, streak, minutes per day, each skill's level (with what each level covers, and you can change it), moods, stickers, settings (name, text size, voice speed, auto read-aloud on/off, sounds on/off), family pictures, and tips. **Sessions → Details** shows every question, what he chose and how it went (for the newest 100 sessions; older ones keep their scores). It opens with the parent password.
 
 ## Run it on this Mac (and on an iPad/phone at home)
 In Terminal, inside the `Pre-KG Activities` folder:
@@ -35,7 +37,7 @@ In Terminal, inside the `Pre-KG Activities` folder:
 npm start
 ```
 
-It opens on **http://localhost:8001** (Autism Activities uses 8000, so both can run together), and shows a QR code for other devices on the same Wi-Fi. The home screen's **📱 Other device** button shows the same QR code. Tracing works best on a tablet with a finger.
+It opens on **http://localhost:8001** (Autism Activities uses 8000, so both can run together), and shows a QR code in Terminal for other devices on the same Wi-Fi. Tracing works best on a tablet with a finger.
 
 To stop it, press **Ctrl + C** or run `npm stop`.
 
@@ -88,6 +90,6 @@ Pictures need the online storage described above.
 - With `npm start`, pictures are kept in `.data/` on that computer, separate from the live site.
 
 ## Good to know
-- **Reset all progress** in the Parent area deletes it on every device. *Download backup* first if you may want it back.
+- **Reset all progress** in the Parent area deletes it on every device.
 - Read-aloud uses the device's built-in voice. Chrome, Safari or Edge work best. On iPad, turn the silent switch off.
 - **Adding content:** open `js/content.js`. For stories, copy an existing one and give it a new `id`. **The first answer option is always the correct one** (the app mixes the order). Stories about things he loves work best.

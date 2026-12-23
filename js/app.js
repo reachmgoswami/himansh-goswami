@@ -95,6 +95,12 @@ function normalize(s) {
   if (!s || typeof s !== "object") return d;
   const out = { ...d, ...s, profile: { ...d.profile, ...s.profile }, skills: { ...d.skills, ...s.skills } };
   out.sessions = (s.sessions || []).map((x, i) => (x.id ? x : { ...x, id: `old-${i}-${x.date}-${x.minutes}-${x.stars}` }));
+  // "seen" used to hold dates and now holds times (ms); letters traced before were only counted.
+  out.seen = Object.fromEntries(Object.entries(s.seen || {}).map(([k, v]) => [k, typeof v === "string" ? Date.parse(v) || 1 : v]));
+  if (out.tracePos && !Object.keys(out.seen).some((k) => k.startsWith("tr:"))) {
+    const letters = Object.keys(CONTENT.letters);
+    for (let i = 0; i < out.tracePos; i++) { out.seen[`tr:${letters[i % 26]}`] = i + 1; out.seen[`tr:${(i % 9) + 1}`] = i + 1; }
+  }
   if (out.current && !out.current.id) out.current = { ...out.current, id: `old-open-${out.current.date}` };
   return out;
 }
@@ -280,9 +286,10 @@ const T = {
   blob: (hex) => h("span", { class: "blob", style: `background:${hex}` }),
 };
 
-/* ---------------- question makers ----------------
-   Each maker returns { key, prompt, say, visual, options:[{view,label}], explain, hint }.
-   The FIRST option is always the right one (they get mixed before showing). */
+/* ---------------- questions ----------------
+   make() returns { prompt, say, visual, options:[{view,label,log}], explain, hint, note }.
+   The FIRST option is always the right one (they get mixed before showing).
+   "note" and "log" are only for the session details in the Parent area. */
 const C = CONTENT;
 const LETTERS = Object.keys(C.letters);
 const PIC_LETTERS = LETTERS.filter((l) => !["X", "Q"].includes(l));
@@ -294,204 +301,202 @@ const nearNumbers = (ans, lo, hi, n = 3) => {
 };
 const numOptions = (ans, lo, hi) => [ans, ...nearNumbers(ans, lo, hi)].map((x) => ({ view: T.big(String(x)), label: String(x) }));
 
-const MAKERS = {
+const SETS = [["🔴", "🔵", "🟡", "🟢"], ["🐶", "🐱", "🐰", "🐸"], ["🍎", "🍌", "🍇", "🍓"], ["⭐", "🌙", "☀️", "☁️"], ["🚗", "🚌", "🚲", "✈️"]];
+const range = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+
+/* Every question a game can ask, as a fixed list, so the app can go through all of them before any comes again.
+   key: names the question (never change one: it is how the app remembers what he has seen).
+   topic: questions with the same topic are kept apart where possible.  levels: where it is used.
+   make(level): builds it; the wrong answers and their places are different each time. */
+const DECKS = {
   letters: [
-    { levels: [1, 2], make() {
-      const t = pickOne(LETTERS);
-      return { key: "fu" + t, prompt: `Find the letter ${t}`, say: `Can you find the letter ${t}?`,
-        options: [t, ...others(LETTERS, 3, [t])].map((x) => ({ view: T.big(x), label: x })),
-        explain: `That's the letter ${t}!` };
-    } },
-    { levels: [1], make() {
-      const t = pickOne(PIC_LETTERS);
+    ...LETTERS.map((t) => ({ key: `fu:${t}`, topic: t, levels: [1, 2], make: () => ({
+      prompt: `Find the letter ${t}`, say: `Can you find the letter ${t}?`,
+      options: [t, ...others(LETTERS, 3, [t])].map((x) => ({ view: T.big(x), label: x })),
+      explain: `That's the letter ${t}!` }) })),
+    ...PIC_LETTERS.map((t) => ({ key: `lp:${t}`, topic: t, levels: [1], make() {
       const [emo, word] = C.letters[t][0];
-      return { key: "lp" + t, prompt: `${t} is for ${word}. Find ${t}!`, say: `${t} is for ${word}. Can you find the letter ${t}?`,
+      return { prompt: `${t} is for ${word}. Find ${t}!`, say: `${t} is for ${word}. Can you find the letter ${t}?`,
         visual: h("div", { class: "visual" }, T.pic(emo, word)),
         options: [t, ...others(LETTERS, 2, [t])].map((x) => ({ view: T.big(x), label: x })),
         explain: `${t} is for ${word}!` };
-    } },
-    { levels: [2, 3], make() {
-      const t = pickOne(PIC_LETTERS);
-      const [emo, word] = pickOne(C.letters[t]);
-      return { key: "bs" + word, prompt: `What letter does ${word} start with?`, say: `${word}. What letter does ${word} start with?`,
-        visual: h("div", { class: "visual" }, T.pic(emo, word)),
-        options: [t, ...others(LETTERS, 3, [t, t === "C" ? "K" : t === "K" ? "C" : t])].map((x) => ({ view: T.big(x), label: x })),
-        explain: `${cap(word)} starts with ${t}!`, hint: `Say it slowly: ${word}.` };
-    } },
-    { levels: [2, 3], make() {
-      const t = pickOne(LETTERS);
-      return { key: "ml" + t, prompt: `This is big ${t}. Find small ${t.toLowerCase()}.`, say: `This is big ${t}. Can you find small ${t}?`,
-        visual: h("div", { class: "visual" }, T.big(t, "huge")),
-        options: [t, ...others(LETTERS, 3, [t])].map((x) => ({ view: T.big(x.toLowerCase()), label: x.toLowerCase() })),
-        explain: `Big ${t} and small ${t.toLowerCase()} are the same letter!` };
-    } },
-    { levels: [3], make() {
-      const t = pickOne(PIC_LETTERS);
-      const [emo, word] = pickOne(C.letters[t]);
-      const avoid = [t, t === "C" ? "K" : "", t === "K" ? "C" : ""];
-      const wrong = others(PIC_LETTERS, 3, avoid).map((l) => pickOne(C.letters[l]));
-      return { key: "pl" + t, prompt: `Which picture starts with ${t}?`, say: `Which picture starts with the letter ${t}?`,
+    } })),
+    ...PIC_LETTERS.flatMap((t) => C.letters[t].map(([emo, word]) => ({ key: `bs:${word}`, topic: t, levels: [2, 3], make: () => ({
+      prompt: `What letter does ${word} start with?`, say: `${word}. What letter does ${word} start with?`,
+      visual: h("div", { class: "visual" }, T.pic(emo, word)),
+      options: [t, ...others(LETTERS, 3, [t, t === "C" ? "K" : t === "K" ? "C" : t])].map((x) => ({ view: T.big(x), label: x })),
+      explain: `${cap(word)} starts with ${t}!`, hint: `Say it slowly: ${word}.` }) }))),
+    ...LETTERS.map((t) => ({ key: `ml:${t}`, topic: t, levels: [2, 3], make: () => ({
+      prompt: `This is big ${t}. Find small ${t.toLowerCase()}.`, say: `This is big ${t}. Can you find small ${t}?`,
+      visual: h("div", { class: "visual" }, T.big(t, "huge")),
+      options: [t, ...others(LETTERS, 3, [t])].map((x) => ({ view: T.big(x.toLowerCase()), label: x.toLowerCase() })),
+      explain: `Big ${t} and small ${t.toLowerCase()} are the same letter!` }) })),
+    ...PIC_LETTERS.flatMap((t) => C.letters[t].map(([emo, word]) => ({ key: `pl:${word}`, topic: t, levels: [3], make() {
+      const wrong = others(PIC_LETTERS, 3, [t, t === "C" ? "K" : "", t === "K" ? "C" : ""]).map((l) => pickOne(C.letters[l]));
+      return { prompt: `Which picture starts with ${t}?`, say: `Which picture starts with the letter ${t}?`,
         visual: h("div", { class: "visual" }, T.big(t, "huge")),
         options: [[emo, word], ...wrong].map(([e, w]) => ({ view: T.pic(e, w), label: w })),
         explain: `${cap(word)} starts with ${t}!` };
-    } },
-    { levels: [3], make() {
-      const [emo, word] = pickOne(C.cvc);
+    } }))),
+    ...C.cvc.map(([emo, word]) => ({ key: `cv:${word}`, topic: word[0].toUpperCase(), levels: [3], make() {
       const f = word[0];
-      return { key: "cv" + word, prompt: `What is the first letter of ${word}?`, say: `${word}. What letter is missing at the start of ${word}?`,
+      return { prompt: `What is the first letter of ${word}?`, say: `${word}. What letter is missing at the start of ${word}?`,
         visual: h("div", { class: "visual" }, T.emoji(emo), h("span", { class: "cvc" }, h("span", { class: "gap" }, "?"), word.slice(1))),
-        options: [f, ...others("abcdefghijklmnoprstuvwz".split(""), 3, [f])].map((x) => ({ view: T.big(x), label: x })),
+        options: [f, ...others("abcdefghijklmnoprstuvwz".split(""), 3, [f, f === "c" ? "k" : f])].map((x) => ({ view: T.big(x), label: x })),
         explain: `${f.toUpperCase()}, ${word}! ${cap(word)} starts with ${f.toUpperCase()}.`, hint: `Say it slowly: ${word}.` };
-    } },
+    } })),
   ],
 
   numbers: [
-    { levels: [1, 2], make(level) {
-      const max = level === 1 ? 5 : 10;
-      const n = rand(1, max), [emo, word] = pickOne(C.countables);
-      return { key: "cn" + n + emo, prompt: `How many ${word}?`, say: `Let's count the ${word}. How many are there?`,
-        visual: h("div", { class: "visual" }, T.group(emo, n, "count")),
-        options: numOptions(n, 1, max), explain: `There are ${n} ${word}!`, hint: "Touch each one and count: one, two, three…" };
-    } },
-    { levels: [1, 2], make(level) {
-      const max = level === 1 ? 5 : 10;
-      const n = rand(1, max);
-      return { key: "fn" + n, prompt: `Find the number ${n}`, say: `Can you find the number ${n}?`,
-        options: numOptions(n, 0, max), explain: `That's number ${n}!` };
-    } },
-    { levels: [2, 3], make() {
-      let a = rand(1, 8), b = rand(1, 8);
-      while (a === b) b = rand(1, 8);
-      const more = Math.random() < 0.5, ans = more ? Math.max(a, b) : Math.min(a, b), other = ans === a ? b : a;
-      const [emo, word] = pickOne(C.countables);
-      return { key: (more ? "mo" : "fe") + a + b, prompt: `Which group has ${more ? "MORE" : "FEWER"} ${word}?`,
-        say: `Which group has ${more ? "more" : "fewer"} ${word}?`,
+    ...range(1, 10).flatMap((n) => C.countables.map(([emo, word]) => ({ key: `cn:${n}:${word}`, topic: `cn${n}`, look: word, levels: n <= 5 ? [1, 2] : [2], make: (level) => ({
+      prompt: `How many ${word}?`, note: emo.repeat(n), say: `Let's count the ${word}. How many are there?`,
+      visual: h("div", { class: "visual" }, T.group(emo, n, "count")),
+      options: numOptions(n, 1, level === 1 ? 5 : 10), explain: n === 1 ? "There is just 1!" : `There are ${n} ${word}!`,
+      hint: "Touch each one and count: one, two, three…" }) }))),
+    ...range(1, 10).map((n) => ({ key: `fn:${n}`, topic: `fn${n}`, levels: n <= 5 ? [1, 2] : [2], make: (level) => ({
+      prompt: `Find the number ${n}`, say: `Can you find the number ${n}?`,
+      options: numOptions(n, 0, level === 1 ? 5 : 10), explain: `That's number ${n}!` }) })),
+    ...range(1, 7).flatMap((a) => range(a + 1, 8).flatMap((b) => [true, false].map((more) => ({ key: `${more ? "mo" : "fe"}:${a}:${b}`, topic: more ? "more" : "fewer", levels: [2, 3], make() {
+      const [emo, word] = pickOne(C.countables), ans = more ? b : a, other = more ? a : b;
+      return { prompt: `Which group has ${more ? "MORE" : "FEWER"} ${word}?`, say: `Which group has ${more ? "more" : "fewer"} ${word}?`,
         options: [ans, other].map((x) => ({ view: T.group(emo, x, "small"), label: String(x) })),
         explain: `${ans} is ${more ? "more" : "fewer"} than ${other}.` };
-    } },
-    { levels: [2, 3], make(level) {
-      const after = level === 2 || Math.random() < 0.5;
-      const n = after ? rand(1, 9) : rand(2, 10), ans = after ? n + 1 : n - 1;
-      return { key: (after ? "af" : "be") + n, prompt: `What number comes ${after ? "after" : "before"} ${n}?`,
-        say: `What number comes ${after ? "after" : "before"} ${n}?`,
-        visual: h("div", { class: "visual number-line" }, after ? [T.big(String(n)), T.big("➜"), T.big("?", "gap")] : [T.big("?", "gap"), T.big("➜"), T.big(String(n))]),
-        options: numOptions(ans, 0, 11), explain: after ? `${n}, ${ans}! ${ans} comes after ${n}.` : `${ans}, ${n}! ${ans} comes before ${n}.`,
-        hint: "Count up: one, two, three…" };
-    } },
-    { levels: [3], make() {
-      const a = rand(1, 5), b = rand(1, Math.min(5, 10 - a)), [emo, word] = pickOne(C.countables);
-      return { key: "ad" + a + b, prompt: `${a} ${word} and ${b} more. How many altogether?`,
-        say: `${a} ${word}, and ${b} more. How many altogether?`,
+    } })))),
+    ...range(1, 9).map((n) => ({ key: `af:${n}`, topic: "after", levels: [2, 3], make: () => ({
+      prompt: `What number comes after ${n}?`, say: `What number comes after ${n}?`,
+      visual: h("div", { class: "visual number-line" }, T.big(String(n)), T.big("➜"), T.big("?", "gap")),
+      options: numOptions(n + 1, 0, 11), explain: `${n}, ${n + 1}! ${n + 1} comes after ${n}.`, hint: "Count up: one, two, three…" }) })),
+    ...range(2, 10).map((n) => ({ key: `be:${n}`, topic: "before", levels: [3], make: () => ({
+      prompt: `What number comes before ${n}?`, say: `What number comes before ${n}?`,
+      visual: h("div", { class: "visual number-line" }, T.big("?", "gap"), T.big("➜"), T.big(String(n))),
+      options: numOptions(n - 1, 0, 11), explain: `${n - 1}, ${n}! ${n - 1} comes before ${n}.`, hint: "Count up: one, two, three…" }) })),
+    ...range(1, 5).flatMap((a) => range(1, 5).map((b) => ({ key: `ad:${a}:${b}`, topic: "add", levels: [3], make() {
+      const [emo, word] = pickOne(C.countables), start = a === 1 ? `1 ${emo}` : `${a} ${word}`;
+      return { prompt: `${start} and ${b} more. How many altogether?`, say: `${a}, and ${b} more. How many altogether?`,
         visual: h("div", { class: "visual" }, T.group(emo, a, "small"), T.big("➕"), T.group(emo, b, "small")),
         options: numOptions(a + b, 1, 10), explain: `${a} and ${b} makes ${a + b}!`, hint: "Count them all together." };
-    } },
-    { levels: [3], make() {
-      const a = rand(3, 7), b = rand(1, a - 1);
-      return { key: "sb" + a + b, prompt: `${a} balloons. ${b} fly away. How many are left?`,
-        say: `There are ${a} balloons. ${b} fly away! How many are left?`,
-        visual: h("div", { class: "visual" }, h("span", { class: "tile-group count" },
-          Array.from({ length: a }, (_, i) => h("span", { class: i >= a - b ? "gone" : "" }, "🎈")))),
-        options: numOptions(a - b, 0, 7), explain: `${a} take away ${b} leaves ${a - b}.`, hint: "Count the balloons that are still here." };
-    } },
+    } }))),
+    ...range(3, 7).flatMap((a) => range(1, a - 1).map((b) => ({ key: `sb:${a}:${b}`, topic: "take away", levels: [3], make: () => ({
+      prompt: `${a} balloons. ${b} fly away. How many are left?`, say: `There are ${a} balloons. ${b} fly away! How many are left?`,
+      visual: h("div", { class: "visual" }, h("span", { class: "tile-group count" },
+        Array.from({ length: a }, (_, i) => h("span", { class: i >= a - b ? "gone" : "" }, "🎈")))),
+      options: numOptions(a - b, 0, 7), explain: `${a} take away ${b} leaves ${a - b}.`, hint: "Count the balloons that are still here." }) }))),
   ],
 
   shapes: [
-    { levels: [1, 2], make(level) {
-      const pool = C.shapes.filter((s) => s.level <= level);
-      const s = pickOne(pool), col = pickOne(C.colours.slice(0, 6)).hex;
-      return { key: "fs" + s.id, prompt: `Find the ${s.name}`, say: `Can you find the ${s.name}?`,
-        options: [s, ...others(pool, 3, [s])].map((x) => ({ view: shapeSvg(x.id, col), label: x.name })),
-        explain: `That's a ${s.name}!` };
-    } },
-    { levels: [1, 2], make(level) {
-      const pool = C.colours.slice(0, level === 1 ? 6 : 9);
-      const c = pickOne(pool);
-      return { key: "fc" + c.id, prompt: `Tap the ${c.name} one`, say: `Can you find ${c.name}? Tap the ${c.name} one.`,
-        options: [c, ...others(pool, 3, [c])].map((x) => ({ view: T.blob(x.hex), label: x.name })),
-        explain: `Yes, that's ${c.name}!` };
-    } },
-    { levels: [2, 3], make(level) {
-      const pool = C.shapes.filter((s) => s.level <= level), cols = C.colours.slice(0, 6);
-      const s = pickOne(pool), c = pickOne(cols);
-      const s2 = pickOne(pool.filter((x) => x !== s)), c2 = pickOne(cols.filter((x) => x !== c));
-      return { key: "cs" + s.id + c.id, prompt: `Find the ${c.name} ${s.name}`, say: `Can you find the ${c.name} ${s.name}?`,
+    ...C.shapes.filter((s) => s.level <= 2).flatMap((s) => C.colours.slice(0, 6).map((c) => ({ key: `fs:${s.id}:${c.id}`, topic: `fs${s.id}`, levels: s.level === 1 ? [1, 2] : [2], make: (level) => ({
+      prompt: `Find the ${s.name}`, say: `Can you find the ${s.name}?`,
+      options: [s, ...others(C.shapes.filter((x) => x.level <= level), 3, [s])].map((x) => ({ view: shapeSvg(x.id, c.hex), label: x.name })),
+      explain: `That's the ${s.name}!` }) }))),
+    ...C.colours.map((c, i) => ({ key: `fc:${c.id}`, topic: `fc${c.id}`, levels: i < 6 ? [1, 2] : [2], make: (level) => ({
+      prompt: `Tap the ${c.name} one`, say: `Can you find ${c.name}? Tap the ${c.name} one.`,
+      options: [c, ...others(C.colours.slice(0, level === 1 ? 6 : 9), 3, [c])].map((x) => ({ view: T.blob(x.hex), label: x.name })),
+      explain: `Yes, that's ${c.name}!` }) })),
+    ...C.shapes.flatMap((s) => C.colours.slice(0, 6).map((c) => ({ key: `cs:${s.id}:${c.id}`, topic: `cs${s.id}`, levels: s.level <= 2 ? [2, 3] : [3], make(level) {
+      const s2 = pickOne(C.shapes.filter((x) => x.level <= level && x !== s)), c2 = pickOne(C.colours.slice(0, 6).filter((x) => x !== c));
+      return { prompt: `Find the ${c.name} ${s.name}`, say: `Can you find the ${c.name} ${s.name}?`,
         options: [[s, c], [s2, c], [s, c2], [s2, c2]].map(([sh, co]) => ({ view: shapeSvg(sh.id, co.hex), label: `${co.name} ${sh.name}` })),
         explain: `That's the ${c.name} ${s.name}!` };
-    } },
-    { levels: [3], make() {
-      const [shape, emo, word] = pickOne(C.shapeThings);
+    } }))),
+    ...C.shapeThings.map(([shape, emo, word]) => ({ key: `st:${word}`, topic: `st${shape}`, levels: [3], make() {
       const wrong = shuffle(C.shapeThings.filter((t) => t[0] !== shape)).filter((t, i, a) => a.findIndex((x) => x[0] === t[0]) === i).slice(0, 2);
-      return { key: "st" + word, prompt: `Which one looks like a ${shape}?`, say: `Which one is shaped like a ${shape}?`,
+      const a = shape === "oval" ? "an" : "a";
+      return { prompt: `Which one looks like ${a} ${shape}?`, say: `Which one is shaped like ${a} ${shape}?`,
         visual: h("div", { class: "visual small" }, shapeSvg(shape, "#b39ddb")),
         options: [[emo, word], ...wrong.map((t) => [t[1], t[2]])].map(([e, w]) => ({ view: T.pic(e, w), label: w })),
-        explain: `The ${word} is shaped like a ${shape}!` };
-    } },
-    { levels: [3], make() {
-      const big = Math.random() < 0.5, emo = pickOne(C.countables)[0];
-      const sizes = shuffle([1, 1.6, 2.3, 3.1]).slice(0, 3), ans = big ? Math.max(...sizes) : Math.min(...sizes);
-      return { key: (big ? "bg" : "sm") + emo, prompt: `Tap the ${big ? "BIGGEST" : "SMALLEST"} one`, say: `Which one is the ${big ? "biggest" : "smallest"}?`,
-        options: [ans, ...sizes.filter((x) => x !== ans)].map((x) => ({ view: h("span", { class: "sized", style: `font-size:${x}rem` }, emo), label: "" })),
+        explain: `The ${word} is shaped like ${a} ${shape}!` };
+    } })),
+    ...C.countables.flatMap(([emo, word]) => [true, false].map((big) => ({ key: `${big ? "bg" : "sm"}:${word}`, topic: big ? "biggest" : "smallest", levels: [3], make() {
+      const sizes = shuffle([1, 1.6, 2.3, 3.1]).slice(0, 3).sort((x, y) => (big ? y - x : x - y));
+      return { prompt: `Tap the ${big ? "BIGGEST" : "SMALLEST"} one`, say: `Which one is the ${big ? "biggest" : "smallest"}?`, note: emo,
+        options: sizes.map((x, i) => ({ view: h("span", { class: "sized", style: `font-size:${x}rem` }, emo), log: [big ? "biggest" : "smallest", "middle size", big ? "smallest" : "biggest"][i] })),
         explain: big ? "That's the biggest one!" : "That's the smallest one!" };
-    } },
-    { levels: [3], make() {
-      const s = pickOne(C.shapes.filter((x) => x.sides >= 3));
-      return { key: "sd" + s.id, prompt: `How many sides does a ${s.name} have?`, say: `Look at the ${s.name}. How many sides does it have?`,
-        visual: h("div", { class: "visual small" }, shapeSvg(s.id, "#4fc3f7")),
-        options: numOptions(s.sides, 2, 7), explain: `A ${s.name} has ${s.sides} sides.`, hint: "Count the straight edges." };
-    } },
+    } }))),
+    ...C.shapes.filter((x) => x.sides >= 3).map((s) => ({ key: `sd:${s.id}`, topic: "sides", levels: [3], make: () => ({
+      prompt: `How many sides does a ${s.name} have?`, say: `Look at the ${s.name}. How many sides does it have?`,
+      visual: h("div", { class: "visual small" }, shapeSvg(s.id, "#4fc3f7")),
+      options: numOptions(s.sides, 2, 7), explain: `A ${s.name} has ${s.sides} sides.`, hint: "Count the straight edges." }) })),
   ],
 
   thinking: [
-    { levels: [1, 2, 3], make(level) {
-      const sets = [["🔴", "🔵", "🟡", "🟢"], ["🐶", "🐱", "🐰", "🐸"], ["🍎", "🍌", "🍇", "🍓"], ["⭐", "🌙", "☀️", "☁️"], ["🚗", "🚌", "🚲", "✈️"]];
-      const [a, b, c, d] = shuffle(pickOne(sets));
-      const unit = level === 1 ? [a, b] : level === 2 ? pickOne([[a, b, b], [a, a, b]]) : [a, b, c];
-      const len = unit.length * 2 + rand(0, unit.length - 1);
-      const seq = Array.from({ length: len }, (_, i) => unit[i % unit.length]), ans = unit[len % unit.length];
-      const wrong = [a, b, c, d].filter((x) => x !== ans).slice(0, 2);
-      return { key: "pt" + unit.join(""), prompt: "What comes next?", say: "Look at the pattern. What comes next?",
-        visual: h("div", { class: "visual pattern" }, seq.map((x) => h("span", {}, x)), h("span", { class: "gap" }, "?")),
-        options: [ans, ...wrong].map((x) => ({ view: T.emoji(x), label: "" })),
-        explain: "You found the pattern!", hint: "Say the pattern out loud. What comes after the last one?" };
-    } },
-    { levels: [1, 2, 3], make() {
-      const [g1, g2] = shuffle(C.groups);
+    ...SETS.flatMap((set) => {
+      const pat = (unit, level) => ({ key: `pt:${unit.join("")}`, topic: "pattern", levels: [level], make() {
+        const len = unit.length * 2 + rand(0, unit.length - 1), seq = range(0, len - 1).map((i) => unit[i % unit.length]), ans = unit[len % unit.length];
+        const wrong = [...new Set([...unit, ...shuffle(set)])].filter((x) => x !== ans).slice(0, 2);
+        return { prompt: "What comes next?", say: "Look at the pattern. What comes next?", note: seq.join(" "),
+          visual: h("div", { class: "visual pattern" }, seq.map((x) => h("span", {}, x)), h("span", { class: "gap" }, "?")),
+          options: [ans, ...wrong].map((x) => ({ view: T.emoji(x) })),
+          explain: "You found the pattern!", hint: "Say the pattern out loud. What comes after the last one?" };
+      } });
+      return set.flatMap((a) => set.filter((b) => b !== a).flatMap((b) => [pat([a, b], 1), pat([a, b, b], 2), pat([a, a, b], 2),
+        ...set.filter((c) => c !== a && c !== b).map((c) => pat([a, b, c], 3))]));
+    }),
+    // (Not "animals" with a sea animal as the odd one: a fish is an animal too.)
+    ...C.groups.flatMap((g1) => C.groups.filter((g2) => g2 !== g1 && !(g1.name === "animals" && g2.name === "sea animals")).map((g2) => ({ key: `oo:${g1.name}:${g2.name}`, topic: "odd one out", levels: [1, 2, 3], make() {
       const same = shuffle(g1.items).slice(0, 3), odd = pickOne(g2.items);
-      return { key: "oo" + g1.name, prompt: "Which one does not belong?", say: `Three of these go together. Which one does not belong?`,
-        options: [odd, ...same].map((x) => ({ view: T.emoji(x), label: "" })),
+      return { prompt: "Which one does not belong?", say: "Three of these go together. Which one does not belong?", note: same.join(" "),
+        options: [odd, ...same].map((x) => ({ view: T.emoji(x) })),
         explain: `The others are all ${g1.name}!`, hint: `Look! Three of them are ${g1.name}.` };
-    } },
-    { levels: [3], make() {
-      const p = pickOne(C.pairs);
+    } }))),
+    ...C.pairs.map((p) => ({ key: `gw:${p[1]}`, topic: "goes with", levels: [3], make() {
       const wrong = shuffle(C.pairs.filter((x) => x !== p && x[3] !== p[3])).filter((x, i, arr) => arr.findIndex((y) => y[3] === x[3]) === i).slice(0, 2);
-      return { key: "gw" + p[1], prompt: `What goes with the ${p[1]}?`, say: `What goes with the ${p[1]}?`,
+      return { prompt: `What goes with the ${p[1]}?`, say: `What goes with the ${p[1]}?`,
         visual: h("div", { class: "visual" }, T.pic(p[0], p[1])),
         options: [[p[2], p[3]], ...wrong.map((x) => [x[2], x[3]])].map(([e, w]) => ({ view: T.pic(e, w), label: w })),
         explain: `The ${p[1]} goes with the ${p[3]}!` };
-    } },
-    { levels: [2, 3], make() {
-      const g = pickOne(C.groups);
-      const right = pickOne(g.items), wrong = others(C.groups, 2, [g]).map((x) => pickOne(x.items));
-      return { key: "ig" + g.name, prompt: `Which one is ${g.name === "fruit" ? "a fruit" : `in the ${g.name} group`}?`,
-        say: `Here are some ${g.name}. Which one is also ${g.name === "fruit" ? "a fruit" : `in the ${g.name} group`}?`,
+    } })),
+    ...C.groups.flatMap((g) => g.items.map((right) => ({ key: `ig:${g.name}:${right}`, topic: "same group", levels: [2, 3], make() {
+      const wrong = others(C.groups.filter((x) => !(g.name === "animals" && x.name === "sea animals")), 2, [g]).map((x) => pickOne(x.items));
+      const what = g.name === "fruit" ? "a fruit" : `in the ${g.name} group`;
+      return { prompt: `Which one is ${what}?`, say: `Here are some ${g.name}. Which one is also ${what}?`,
         visual: h("div", { class: "visual pattern" }, shuffle(g.items.filter((x) => x !== right)).slice(0, 3).map((x) => h("span", {}, x))),
-        options: [right, ...wrong].map((x) => ({ view: T.emoji(x), label: "" })),
+        options: [right, ...wrong].map((x) => ({ view: T.emoji(x) })),
         explain: `Yes, that's ${g.name} too!` };
-    } },
+    } }))),
   ],
 };
 
-function makeRound(skill, level, n) {
-  const makers = MAKERS[skill].filter((m) => m.levels.includes(level));
-  const out = [], keys = new Set();
-  let tries = 0;
-  while (out.length < n && tries++ < 80) {
-    const q = pickOne(makers).make(level);
-    if (keys.has(q.key)) continue;
-    keys.add(q.key);
-    out.push(q);
+/* ---------------- nothing comes again until everything has been used ---------------- */
+// state.seen remembers when each question, story, move and letter was last shown (on any device).
+// Things he has never seen come first. When there are none left, the one shown longest ago comes next,
+// so the list starts again from the beginning, and nothing repeats before all the others have come round.
+function pickNext(items, n, { far = () => 0, inOrder = false } = {}) {
+  const at = (x) => state.seen[x.key] || 0, topicOf = (x) => x.topic || x.key;
+  const topicAt = {}, inRound = {}, looks = {}; // look: the picture used, so one round does not count the same thing twice
+  for (const x of items) topicAt[topicOf(x)] = Math.max(topicAt[topicOf(x)] || 0, at(x));
+  const pool = items.map((x, i) => ({ x, seen: at(x), far: far(x), tie: inOrder ? i : Math.random() }));
+  const out = [];
+  while (out.length < n && pool.length) {
+    pool.sort((a, b) => a.seen - b.seen || a.far - b.far || (looks[a.x.look] || 0) - (looks[b.x.look] || 0)
+      || (inRound[topicOf(a.x)] || 0) - (inRound[topicOf(b.x)] || 0) || topicAt[topicOf(a.x)] - topicAt[topicOf(b.x)] || a.tie - b.tie);
+    const { x } = pool.shift();
+    inRound[topicOf(x)] = (inRound[topicOf(x)] || 0) + 1;
+    if (x.look) looks[x.look] = (looks[x.look] || 0) + 1;
+    out.push(x);
   }
-  return shuffle(out);
+  return out;
+}
+let lastSeenAt = 0;
+function markSeen(key) {
+  lastSeenAt = Math.max(Date.now(), lastSeenAt + 1);
+  state.seen[key] = lastSeenAt;
+  save();
+}
+// Questions for one game: his level first, then anything he has not seen from easier levels.
+// Harder levels are not used, so he never gets questions that are too difficult.
+function makeRound(skill, level, n) {
+  const fits = (q) => Math.max(...q.levels.filter((l) => l <= level));
+  const items = DECKS[skill].filter((q) => q.levels[0] <= level);
+  return pickNext(items, n, { far: (q) => level - fits(q) }).map((q) => ({ key: q.key, ...q.make(fits(q)) }));
+}
+// All stories are used before one comes again, starting with the ones at his level.
+function pickStory(level) {
+  return pickNext(C.stories.map((s) => ({ key: s.id, s })), 1, { far: (x) => Math.abs(x.s.level - level) })[0].s.id;
+}
+const TRACE_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => ({ key: `tr:${n}`, ch: String(n) }));
+function traceItems() {
+  const L = pickNext(LETTERS.map((ch) => ({ key: `tr:${ch}`, ch })), 1, { inOrder: true })[0].ch;
+  return [L, L.toLowerCase(), pickNext(TRACE_NUMBERS, 1, { inOrder: true })[0].ch];
 }
 
 /* ---------------- sessions & progress ---------------- */
@@ -506,29 +511,17 @@ function streak() {
 }
 function totalStars() { return state.sessions.reduce((a, s) => a + (s.stars || 0), 0); }
 
-function pickStory(level) {
-  const pool = C.stories.filter((s) => s.level === level);
-  return pool.map((x) => ({ x, seen: state.seen[x.id] || "", r: Math.random() }))
-    .sort((a, b) => a.seen.localeCompare(b.seen) || a.r - b.r)[0].x.id;
-}
-function traceItems() {
-  const p = state.tracePos % LETTERS.length;
-  const L = LETTERS[p];
-  return [L, L.toLowerCase(), String((state.tracePos % 9) + 1)];
-}
-
 function startOrResume() {
   const t = todayStr();
   if (state.current && state.current.date !== t) {
     if ((state.current.seconds || 0) > 60) {
-      state.sessions.push({ id: state.current.id, date: state.current.date, partial: true, minutes: Math.round(state.current.seconds / 60), stars: 0, results: summarize(state.current.results) });
+      state.sessions.push({ id: state.current.id, date: state.current.date, partial: true, minutes: Math.round(state.current.seconds / 60), stars: 0,
+        results: summarize(state.current.results), mood: state.current.mood, story: state.current.story, log: state.current.log || [] });
     }
     state.current = null;
   }
   if (!state.current) {
-    const story = pickStory(state.skills.story.level);
-    state.seen[story] = t;
-    state.current = { id: newId(), date: t, step: 0, story, trace: traceItems(), results: {}, traced: 0, seconds: 0, mood: null, moodEnd: null, sticker: null };
+    state.current = { id: newId(), date: t, step: 0, results: {}, log: [], traced: 0, seconds: 0, mood: null, moodEnd: null, sticker: null };
   }
   save();
   go("session");
@@ -541,11 +534,14 @@ function summarize(results) {
 const sessionStars = (cur) => Object.values(cur.results).flat().filter(Boolean).length + (cur.traced || 0);
 
 let pending = [];
+let pendingLog = []; // what he did in this step, for the Parent area; kept once the step is finished
 function nextStep() {
   const cur = state.current;
   const step = STEPS[cur.step];
   if (SKILLS[step.id]) cur.results[step.id] = pending;
+  cur.log = (cur.log || []).concat(pendingLog);
   pending = [];
+  pendingLog = [];
   cur.step++;
   save();
   stopSpeaking();
@@ -573,7 +569,7 @@ function finishSession() {
   const record = {
     id: cur.id, finishedAt: new Date().toISOString(), date: cur.date, minutes: Math.max(1, Math.round((cur.seconds || 0) / 60)), stars: sessionStars(cur),
     results: summarize(cur.results), traced: cur.traced || 0, mood: cur.mood, moodEnd: cur.moodEnd,
-    story: cur.story, sticker: cur.sticker, levelChanges: changes,
+    story: cur.story, sticker: cur.sticker, levelChanges: changes, log: cur.log || [],
   };
   state.sessions.push(record);
   state.current = null;
@@ -587,14 +583,15 @@ let currentScreen = "home";
 // The Parent area is unlocked with a password, and locks again as soon as you leave it.
 let parentUnlocked = false;
 let parentNoPassword = false; // no parent password set up yet (the area stays open, with a note)
+let parentDetail = null;      // the session being looked at
 let parentPassword = "";      // kept only while the Parent area is open, to allow changing pictures
 function go(screen) {
   const leftSession = currentScreen === "session" && screen !== "session";
-  if (screen !== "parent") { parentUnlocked = false; parentPassword = ""; }
+  if (screen !== "parent") { parentUnlocked = false; parentPassword = ""; parentDetail = null; }
   currentScreen = screen;
   stopSpeaking();
   if (!state.profile.name && screen !== "parent") return renderSetup();
-  ({ home: renderHome, session: renderSession, parent: () => (parentUnlocked ? renderParent() : renderParentLock()), stickers: renderStickerBook })[screen]();
+  ({ home: renderHome, session: renderSession, parent: () => (!parentUnlocked ? renderParentLock() : parentDetail ? renderSessionDetail(parentDetail) : renderParent()), stickers: renderStickerBook })[screen]();
   window.scrollTo(0, 0);
   if (leftSession) Sync.push();
 }
@@ -683,7 +680,6 @@ function renderHome() {
     h("header", { class: "top" },
       h("div", { class: "brand" }, "🌈 ", brand()),
       h("div", { class: "top-links" },
-        h("button", { class: "link", onclick: openShare }, "📱 Other device"),
         h("button", { class: "link", onclick: () => go("parent") }, "🔒 Parent area"),
         logoutLink())),
     h("main", { class: "card" },
@@ -715,7 +711,7 @@ function runFreePlay(id) {
   $app.replaceChildren(h("header", { class: "top session-top" },
     h("button", { class: "link", onclick: () => go("home") }, "🏠 Home"),
     h("span", { class: "step-count" }, "Free play")), stage);
-  pending = [];
+  pending = []; pendingLog = [];
   const onDone = () => {
     stopSpeaking(); sfx.fanfare(); confetti();
     stage.replaceChildren(h("div", { class: "center" },
@@ -727,7 +723,7 @@ function runFreePlay(id) {
   };
   const step = stepById(id);
   if (id === "trace") return stepTrace(stage, { items: traceItems(), onDone, free: true });
-  if (id === "story") return stepStory(stage, { storyId: pickOne(C.stories.filter((s) => s.level <= state.skills.story.level)).id, onDone });
+  if (id === "story") return stepStory(stage, { storyId: pickStory(state.skills.story.level), onDone });
   stepQuiz(stage, step, id, onDone);
 }
 
@@ -748,16 +744,23 @@ function renderSession() {
       h("button", { class: "link", onclick: () => go("home") }, "🏠 Home"),
       h("span", { class: "star-count" }, `⭐ ${sessionStars(cur)}`)),
     path, stage);
-  pending = [];
+  pending = []; pendingLog = [];
   ({
     hello: () => stepHello(stage),
     letters: () => stepQuiz(stage, step, "letters", nextStep),
-    trace: () => stepTrace(stage, { items: cur.trace || traceItems(), onDone: nextStep }),
+    trace: () => {
+      cur.traced = 0; // starting this step again must not count the same stars twice
+      cur.trace = cur.trace || traceItems();
+      stepTrace(stage, { items: cur.trace, onDone: nextStep });
+    },
     numbers: () => stepQuiz(stage, step, "numbers", nextStep),
     wiggle: () => stepWiggle(stage),
     shapes: () => stepQuiz(stage, step, "shapes", nextStep),
     thinking: () => stepQuiz(stage, step, "thinking", nextStep),
-    story: () => stepStory(stage, { storyId: cur.story, onDone: nextStep }),
+    story: () => {
+      cur.story = cur.story || pickStory(state.skills.story.level);
+      stepStory(stage, { storyId: cur.story, onDone: nextStep });
+    },
     stickers: () => stepStickers(stage),
   })[step.id]();
 }
@@ -778,11 +781,17 @@ function bumpStars() {
 function askQuestion(container, q, done) {
   const order = shuffle(q.options.map((_, i) => i));
   let wrong = 0, finished = false;
+  const nameOf = (o) => o.log || o.label || o.view.textContent;
+  const wrongPicks = [];
   const feedback = h("div", { class: "feedback", "aria-live": "polite" });
-  const nextBtn = h("button", { class: "btn primary big next", hidden: true, onclick: () => { stopSpeaking(); sfx.pop(); done(wrong === 0); } }, "Next ➜");
+  const nextBtn = h("button", { class: "btn primary big next", hidden: true, onclick: () => { stopSpeaking(); sfx.pop(); done(wrong === 0, entry()); } }, "Next ➜");
   const tiles = order.map((i) => h("button", { class: "tile", type: "button", "aria-label": q.options[i].label || null,
     onclick: (e) => choose(i, e.currentTarget) }, q.options[i].view));
 
+  let shown = false;
+  // One line for the session details: the question, the right answer, his wrong picks, and how it went.
+  const entry = () => ({ q: q.note ? `${q.prompt} ${q.note}` : q.prompt, a: nameOf(q.options[0]),
+    ...(wrongPicks.length ? { w: wrongPicks } : {}), r: shown ? "shown" : wrong ? "later" : "first" });
   function finish() {
     finished = true;
     tiles.forEach((b) => (b.disabled = true));
@@ -801,11 +810,13 @@ function askQuestion(container, q, done) {
       finish();
     } else {
       wrong++;
+      wrongPicks.push(nameOf(q.options[i]));
       sfx.no();
       b.classList.add("wrong");
       b.disabled = true;
       const left = tiles.filter((t) => !t.disabled);
       if (wrong >= 2 || left.length === 1) {
+        shown = true;
         tiles[order.indexOf(0)].classList.add("correct", "show");
         feedback.replaceChildren(h("p", { class: "gentle" }, "👀 Here it is!"), q.explain ? h("p", {}, q.explain) : null);
         speak(`Here it is! ${q.explain || ""}`);
@@ -832,8 +843,10 @@ function stepQuiz(stage, step, skill, onDone) {
   let idx = 0;
   const show = () => {
     stage.replaceChildren(stepTitle(step), progressDots(items.length, idx));
-    askQuestion(stage, items[idx], (ok) => {
+    markSeen(items[idx].key);
+    askQuestion(stage, items[idx], (ok, entry) => {
       pending.push(ok);
+      pendingLog.push({ step: skill, ...entry });
       idx++;
       if (idx < items.length) { show(); window.scrollTo(0, 0); } else onDone();
     });
@@ -957,6 +970,7 @@ function stepTrace(stage, { items, onDone, free }) {
   let i = 0;
   const show = () => {
     const ch = items[i];
+    markSeen(`tr:${ch}`); // (small letters are remembered too, but only the big ones decide what comes next)
     const isNum = /\d/.test(ch);
     const what = isNum ? `the number ${ch}` : ch === ch.toUpperCase() ? `big ${ch}` : `small ${ch}`;
     const say = `Let's trace ${what}. Follow the dotted line with your finger.`;
@@ -990,6 +1004,7 @@ function stepTrace(stage, { items, onDone, free }) {
         fb.replaceChildren(h("p", { class: "gentle" }, "👍 ", m));
         speak(m);
       }
+      pendingLog.push({ step: "trace", q: `Trace ${what}`, r: good ? (tries === 1 ? "first" : "later") : "tried" });
       doneBtn.hidden = clearBtn.hidden = true;
       nextBtn.hidden = false;
     }
@@ -1006,11 +1021,13 @@ function stepTrace(stage, { items, onDone, free }) {
 /* ---------------- step: wiggle break ---------------- */
 function stepWiggle(stage) {
   const step = stepById("wiggle");
-  const moves = shuffle(C.moves).slice(0, 3);
+  const moves = pickNext(C.moves.map((m) => ({ ...m, key: `mv:${m.pic}` })), 3);
   const photo = familyPhoto("break"); // the same photo stays for all three moves
   let i = 0;
   const show = () => {
     const mv = moves[i];
+    markSeen(mv.key);
+    pendingLog.push({ step: "wiggle", q: `${mv.pic} ${mv.say}`, r: "done" });
     const dots = h("div", { class: "count-dots" }, Array.from({ length: mv.count }, () => h("span", {})));
     const goBtn = h("button", { class: "btn primary big", onclick: () => countAlong() }, "▶ Count with me");
     const nextBtn = h("button", { class: "btn big", onclick: () => { stopSpeaking(); i++; i < moves.length ? show() : nextStep(); } }, i < moves.length - 1 ? "Next move ➜" : "All done ➜");
@@ -1047,6 +1064,7 @@ function stepStory(stage, { storyId, onDone }) {
   const step = stepById("story");
   const story = C.stories.find((s) => s.id === storyId) || C.stories[0];
   let page = 0;
+  markSeen(story.id);
   const read = () => {
     const pg = story.pages[page];
     const last = page === story.pages.length - 1;
@@ -1079,8 +1097,9 @@ function stepStory(stage, { storyId, onDone }) {
         prompt: q.q, say: q.q,
         options: q.o.map(([e, w]) => ({ view: T.pic(e, w), label: w })),
         explain: `${cap(q.o[0][1])}!`, hint: "Think about the story.",
-      }, (ok) => {
+      }, (ok, entry) => {
         pending.push(ok);
+        pendingLog.push({ step: "story", ...entry });
         idx++;
         if (idx < story.questions.length) { show(); window.scrollTo(0, 0); } else onDone();
       });
@@ -1095,9 +1114,10 @@ function stepStickers(stage) {
   const step = stepById("stickers");
   const cur = state.current;
   const stars = sessionStars(cur);
-  const owned = new Set(state.stickers);
-  const fresh = C.stickers.filter((s) => !owned.has(s));
-  const choices = shuffle(fresh.length >= 3 ? fresh : C.stickers).slice(0, 3);
+  // Only stickers he does not have yet; when the book is full, a second set starts.
+  const times = (s) => state.stickers.filter((x) => x === s).length;
+  const fewest = Math.min(...C.stickers.map(times));
+  const choices = shuffle(C.stickers.filter((s) => times(s) === fewest)).slice(0, 3);
   const finishBtn = h("button", { class: "btn primary big", hidden: !cur.sticker, onclick: () => { sfx.fanfare(); finishSession(); } }, "Finish ⭐");
   const giftRow = h("div", { class: "gifts" }, choices.map((s) =>
     h("button", { class: "gift", type: "button", "aria-label": "Mystery present", onclick: (e) => {
@@ -1150,42 +1170,6 @@ function renderStickerBook() {
       h("p", { class: "muted" }, `${Object.keys(counts).length} of ${C.stickers.length} stickers. Play every day to fill the book!`),
       h("div", { class: "book" }, C.stickers.map((s) => h("div", { class: counts[s] ? "slot got" : "slot" },
         counts[s] ? s : "?", counts[s] > 1 ? h("span", { class: "times" }, `×${counts[s]}`) : null)))));
-}
-
-/* ---------------- open on another device (QR code) ---------------- */
-async function shareUrl() {
-  const host = location.hostname;
-  if (["localhost", "127.0.0.1", "::1", "[::1]"].includes(host)) {
-    try {
-      const r = await fetch("server.json", { cache: "no-store" });
-      if (r.ok) { const j = await r.json(); return j.url || null; }
-    } catch (e) { /* not started with npm start */ }
-    return null;
-  }
-  if (location.protocol === "file:") return null;
-  return location.origin + location.pathname.replace(/index\.html$/, "");
-}
-async function openShare() {
-  if (document.querySelector(".overlay")) return;
-  const body = h("div", { class: "share-body" }, h("p", { class: "muted" }, "Making the QR code…"));
-  const ov = h("div", { class: "overlay", role: "dialog", "aria-modal": "true", "aria-label": "Open on another device",
-    onclick: (e) => { if (e.target === ov) ov.remove(); } },
-    h("div", { class: "card narrow center" }, h("h2", {}, "📱 Open on another device"), body,
-      h("button", { class: "btn primary", onclick: () => ov.remove() }, "Close")));
-  document.body.append(ov);
-  const url = await shareUrl();
-  if (!url) {
-    body.replaceChildren(
-      h("p", {}, "To open the app on a tablet or phone, start it with this command in Terminal, in the Pre-KG Activities folder:"),
-      h("pre", { class: "cmd" }, "npm start"),
-      h("p", { class: "muted" }, "Then open this page again and press this button."));
-    return;
-  }
-  const qr = h("div", { class: "qr", html: QR.svg(url) });
-  body.replaceChildren(h("p", {}, "Scan this with the camera on a phone or iPad."), qr, h("p", { class: "share-url" }, url),
-    h("p", { class: "muted" }, /^http:\/\/(192|10|172)\./.test(url)
-      ? "The other device must be on the same Wi-Fi, and this computer must stay on with the app running."
-      : "Anyone with this link can open the app. Progress is saved on each device separately."));
 }
 
 /* ---------------- family pictures (uploaded in the Parent area) ---------------- */
@@ -1326,11 +1310,72 @@ function parentPicturesSection() {
   return box;
 }
 
+/* ---------------- parent area: sessions and what he did in each one ---------------- */
+const RESULTS = {
+  first: ["✅", "Right first time"], later: ["🟡", "Right after another try"], shown: ["🔴", "Needed to be shown the answer"],
+  tried: ["🟠", "Tried, needs more practice"], done: ["🎵", "Did it"],
+};
+const moodLabel = (id) => { const m = MOODS.find((x) => x.id === id); return m ? `${m.emoji} ${m.label}` : "–"; };
+const niceDate = (ds) => { const [y, m, d] = ds.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }); };
+const openSession = () => (state.current && (state.current.step > 0 || state.current.mood) ? state.current : null);
+let sessionsShown = 10;
+function sessionTable() {
+  const box = h("div", {});
+  const draw = () => {
+    const open = openSession(), all = state.sessions.slice().reverse();
+    if (!open && !all.length) return box.replaceChildren(h("p", { class: "muted" }, "No sessions yet."));
+    const row = (x, isOpen) => h("tr", {},
+      h("td", {}, niceDate(x.date), isOpen || x.partial ? h("div", { class: "level-note" }, isOpen ? "Still open" : "Not finished") : null),
+      h("td", {}, isOpen ? Math.round((x.seconds || 0) / 60) : x.minutes), h("td", {}, isOpen ? sessionStars(x) : x.stars),
+      h("td", {}, `${moodLabel(x.mood)} → ${moodLabel(x.moodEnd)}`), h("td", {}, x.sticker || "–"),
+      h("td", {}, h("button", { class: "btn small", onclick: () => { parentDetail = x.id; go("parent"); } }, "Details")));
+    box.replaceChildren(
+      h("div", { class: "table-scroll" }, h("table", { class: "skills" },
+        h("thead", {}, h("tr", {}, ["Date", "Min", "Stars", "Mood start → end", "Sticker", ""].map((t) => h("th", {}, t)))),
+        h("tbody", {}, open ? row(open, true) : null, all.slice(0, sessionsShown).map((x) => row(x))))),
+      all.length > sessionsShown ? h("button", { class: "btn small", onclick: () => { sessionsShown += 20; draw(); } }, `Show older sessions (${all.length - sessionsShown} more)`) : null);
+  };
+  draw();
+  return box;
+}
+function renderSessionDetail(id) {
+  const isOpen = !!state.current && state.current.id === id;
+  const x = isOpen ? state.current : state.sessions.find((s) => s.id === id);
+  if (!x) { parentDetail = null; return renderParent(); }
+  const back = () => { parentDetail = null; go("parent"); document.getElementById("sessions").scrollIntoView(); };
+  const log = x.log || [], results = isOpen ? summarize(x.results) : x.results || {};
+  const story = C.stories.find((s) => s.id === x.story);
+  const line = (e) => h("li", {},
+    h("span", { class: "d-icon", title: (RESULTS[e.r] || [])[1] }, (RESULTS[e.r] || ["•"])[0]),
+    h("div", {}, h("p", { class: "d-q" }, e.q),
+      e.w ? h("p", { class: "d-more" }, "He chose: ", h("span", { class: "d-wrong" }, e.w.join(", ")), e.r === "later" ? [", then ", h("b", {}, e.a)] : null) : null,
+      e.a && e.r !== "later" ? h("p", { class: "d-more" }, e.r === "first" ? "He chose: " : "Right answer: ", h("b", {}, e.a)) : null));
+  const games = STEPS.filter((st) => !["hello", "stickers"].includes(st.id)).map((st) => {
+    const lines = log.filter((e) => e.step === st.id), res = results[st.id];
+    return h("section", { class: "d-game" },
+      h("h3", {}, `${st.icon} ${st.name}`, res && res.total ? h("span", { class: "d-score" }, `${res.correct} of ${res.total} right first time`) : null),
+      st.id === "story" && story && (lines.length || res) ? h("p", { class: "d-more" }, `Story: “${story.title}”`) : null,
+      lines.length ? h("ul", { class: "d-list" }, lines.map(line)) : h("p", { class: "muted" }, "Not done."));
+  });
+  $app.replaceChildren(
+    h("header", { class: "top" }, h("button", { class: "link", onclick: back }, "⬅ Parent area"),
+      h("button", { class: "link", onclick: () => go("home") }, "🔒 Lock and go back")),
+    h("main", { class: "card" },
+      h("h1", {}, niceDate(x.date)),
+      h("p", {}, isOpen ? "Still open: this shows the games he has finished so far." : x.partial ? "He did not finish this session." : "Finished session.",
+        ` ${isOpen ? Math.round((x.seconds || 0) / 60) : x.minutes} min · ⭐ ${isOpen ? sessionStars(x) : x.stars}${x.sticker ? ` · sticker ${x.sticker}` : ""}`),
+      h("p", {}, `Mood: ${moodLabel(x.mood)} → ${moodLabel(x.moodEnd)}`),
+      (x.levelChanges || []).map((c) => h("p", {}, `${c.dir === "up" ? "🚀 Moved up" : "↘ Moved down"} to Level ${c.level} in ${SKILLS[c.skill].name}`)),
+      log.length || isOpen ? [h("p", { class: "d-key" }, Object.values(RESULTS).map(([i, t]) => h("span", {}, `${i} ${t}`))), games]
+        : [h("p", { class: "notice" }, "The single answers were not kept for this session (they are kept from 23 December 2026, for the newest 100 sessions). These are the scores:"),
+          h("ul", {}, Object.entries(results).filter(([k]) => SKILLS[k]).map(([k, v]) => h("li", {}, `${SKILLS[k].icon} ${SKILLS[k].name}: ${v.correct} of ${v.total} right first time`)))],
+      h("button", { class: "btn", onclick: back }, "⬅ Back")));
+}
+
 /* ---------------- parent area ---------------- */
 function renderParent() {
   const sessions = state.sessions.filter((x) => !x.partial);
   const totalMin = state.sessions.reduce((a, x) => a + (x.minutes || 0), 0);
-  const moodLabel = (id) => { const m = MOODS.find((x) => x.id === id); return m ? `${m.emoji} ${m.label}` : "–"; };
 
   const days = [];
   for (let i = 13; i >= 0; i--) {
@@ -1358,23 +1403,6 @@ function renderParent() {
     thinking: "1: AB patterns, odd one out · 2: AAB/ABB patterns, groups · 3: ABC patterns, what goes together",
     story: "1: who/what/where · 2: order of events, feelings · 3: why, and what might happen next",
   };
-
-  const fileIn = h("input", { type: "file", accept: "application/json", hidden: true, onchange: (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    fileIn.value = "";
-    f.text().then(async (t) => {
-      try {
-        const s = JSON.parse(t);
-        if (!s.skills || !s.profile) throw 0;
-        const { mergeStates } = await import("./merge.js");
-        // Add the backup to what is here. Sessions deleted by a reset come back under a new id ("…~r").
-        const backup = normalize(s), gone = new Set(state.deleted || []);
-        const restored = backup.sessions.map((x) => { let id = x.id; while (gone.has(id)) id += "~r"; return { ...x, id }; });
-        state = normalize(mergeStates(state, { ...backup, sessions: restored, deleted: [], resetAt: state.resetAt, current: null }));
-        save(); applyTextSize(); alert("Backup loaded."); go("parent");
-      } catch { alert("Sorry, that file could not be read."); }
-    });
-  } });
 
   $app.replaceChildren(
     h("header", { class: "top" }, h("div", { class: "brand" }, "🌈 ", brand(), " · Parent area"), h("div", { class: "top-links" }, h("button", { class: "link", onclick: () => go("home") }, "🔒 Lock and go back"), logoutLink())),
@@ -1406,15 +1434,11 @@ function renderParent() {
           const all = s.attempts ? `${Math.round((s.correct / s.attempts) * 100)}% of ${s.attempts}` : "–";
           return h("tr", {}, h("td", {}, `${sk.icon} ${sk.name}`, h("div", { class: "level-note" }, LEVEL_NOTES[k])), h("td", {}, levelSelect(k)), h("td", {}, acc), h("td", {}, all));
         }))),
-      h("p", { class: "muted" }, `Tracing: next letter is ${LETTERS[state.tracePos % LETTERS.length]} (one new letter each day, A to Z).`),
+      h("p", { class: "muted" }, `Tracing: next letter is ${traceItems()[0]} (a new letter each time, A to Z).`),
 
-      h("h2", {}, "Recent sessions"),
-      sessions.length === 0 ? h("p", { class: "muted" }, "No sessions yet.") :
-        h("table", { class: "skills" },
-          h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", {}, "Min"), h("th", {}, "Stars"), h("th", {}, "Mood start → end"), h("th", {}, "Sticker"))),
-          h("tbody", {}, sessions.slice(-10).reverse().map((x) => h("tr", {},
-            h("td", {}, x.date), h("td", {}, x.minutes), h("td", {}, x.stars),
-            h("td", {}, `${moodLabel(x.mood)} → ${moodLabel(x.moodEnd)}`), h("td", {}, x.sticker || "–"))))),
+      h("h2", { id: "sessions" }, "Sessions"),
+      h("p", { class: "muted" }, "Press Details to see every question, what he chose and how it went."),
+      sessionTable(),
 
       h("h2", {}, "Pictures"),
       h("p", { class: "muted" }, "Add family pictures and choose where each one shows. When a place has several, a different one is picked each time."),
@@ -1438,15 +1462,9 @@ function renderParent() {
           save(); applyTextSize(); alert("Settings saved.");
         } }, "Save settings")),
 
-      h("h2", {}, "Backup"),
-      h("p", { class: "muted" }, "Progress is saved online by itself. A backup is an extra copy to keep; loading one adds its sessions to what is here. Pictures are not part of it."),
+      h("h2", {}, "Start again from zero"),
+      h("p", { class: "muted" }, "Progress is saved online by itself, so it is the same on every device. This button deletes ALL progress on EVERY device."),
       h("div", { class: "row" },
-        h("button", { class: "btn", onclick: () => {
-          const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-          const a = h("a", { href: URL.createObjectURL(blob), download: `pre-kg-backup-${todayStr()}.json` });
-          document.body.append(a); a.click(); a.remove();
-        } }, "⬇ Download backup"),
-        h("button", { class: "btn", onclick: () => fileIn.click() }, "⬆ Load backup"), fileIn,
         h("button", { class: "btn danger", onclick: () => {
           if (!confirm("Delete ALL progress, on EVERY device? This cannot be undone.")) return;
           // Remember what was deleted, so other devices delete it too. His name and settings stay.

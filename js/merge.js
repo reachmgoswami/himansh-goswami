@@ -8,6 +8,8 @@
 //    sessions it never knew about (played offline on another device) are kept.
 
 const num = (x) => Number(x) || 0;
+const when = (v) => (typeof v === "string" ? Date.parse(v) || 1 : num(v)); // older versions saved dates, not times
+const KEEP_DETAILS = 100; // single answers are kept for the newest sessions; older ones keep only their scores
 
 export function mergeStates(a, b) {
   if (!a || !b) return a || b || null;
@@ -29,8 +31,10 @@ export function mergeStates(a, b) {
     const m = (main.skills || {})[k], o = (other.skills || {})[k];
     skills[k] = !m || (sameReset && o && num(o.attempts) > num(m.attempts)) ? o : m;
   }
-  const seen = { ...main.seen };
-  if (sameReset) for (const [k, v] of Object.entries(other.seen || {})) if (!seen[k] || v > seen[k]) seen[k] = v;
+  for (let i = 0; i < sessions.length - KEEP_DETAILS; i++) if (sessions[i].log) { const { log, ...rest } = sessions[i]; sessions[i] = rest; }
+  // What he has seen, and when: from both devices, so nothing comes again too early on either.
+  const seen = {};
+  for (const src of sameReset ? [main, other] : [main]) for (const [k, v] of Object.entries(src.seen || {})) seen[k] = Math.max(seen[k] || 0, when(v));
 
   // Settings: the copy where "Save settings" was pressed last.
   const mp = main.profile || {}, op = other.profile || {};

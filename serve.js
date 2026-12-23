@@ -83,12 +83,6 @@ const server = http.createServer((req, res) => {
     return api(req, res, urlPath).catch((e) => { console.error(e); if (!res.headersSent) res.writeHead(500); res.end(); });
   }
 
-  // The app asks for this to show its "Open on another device" QR code.
-  if (urlPath === "/server.json") {
-    res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" });
-    return res.end(JSON.stringify({ url: networkUrl }));
-  }
-
   let file = path.normalize(path.join(ROOT, urlPath));
   if (!file.startsWith(ROOT + path.sep) && file !== ROOT) { res.writeHead(403); return res.end("Forbidden"); }
   if (urlPath.endsWith("/")) file = path.join(file, "index.html");
