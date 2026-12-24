@@ -319,6 +319,8 @@ const T = {
   emoji: (s) => h("span", { class: "tile-emoji" }, s),
   pic: (emo, word) => h("span", { class: "tile-pic" }, h("span", { class: "tile-emoji" }, emo), h("span", { class: "tile-word" }, word)),
   group: (emo, n, cls = "") => h("span", { class: `tile-group ${cls}` }, Array.from({ length: n }, () => h("span", {}, emo))),
+  // Things to count in Match It: up to 3 in one row, more in two rows, as big as the box allows.
+  matchGroup: (emo, n) => h("span", { class: `match-group c${n <= 3 ? n : Math.ceil(n / 2)} ${n <= 3 ? "one-row" : "two-rows"}` }, Array.from({ length: n }, () => h("span", {}, emo))),
   blob: (hex) => h("span", { class: "blob", style: `background:${hex}` }),
 };
 
@@ -346,7 +348,7 @@ const side = (lv, la, ln, rv, ra, rn) => ({ left: () => lv(...la), ln, right: ()
 const board = (id, level, title, pairs) => ({ key: `mt:${id}`, topic: title, levels: [level], make: () => ({ title, pairs }) });
 const countBoard = (ns, level, i) => board(`cn:${ns.join("")}`, level, "Count and match the number", ns.map((n, k) => {
   const [emo, word] = C.countables[(i * 4 + k) % C.countables.length];
-  return side(T.big, [String(n)], String(n), T.group, [emo, n, "small"], `${n} ${n === 1 ? "picture" : word}`);
+  return side(T.big, [String(n)], String(n), T.matchGroup, [emo, n], `${n} ${n === 1 ? "picture" : word}`);
 }));
 
 /* Every question a game can ask, as a fixed list, so the app can go through all of them before any comes again.
@@ -985,6 +987,7 @@ function stepMatch(stage, onDone) {
     const L = b.pairs.map((_, i) => item(i, "l")), R = [];
     right.forEach((i) => { R[i] = item(i, "r"); });
     const box = h("div", { class: `match n${n}` }, h("div", { class: "match-col" }, L), h("div", { class: "match-col" }, right.map((i) => R[i])));
+    if (box.querySelector(".match-group")) box.classList.add("counting"); // wider boxes
     box.append(svg);
     const feedback = h("div", { class: "feedback", "aria-live": "polite" });
 

@@ -221,7 +221,17 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px s
 .match-item .tile-pic { gap: 0; }
 .match-item .tile-big { font-size: 3.2rem; }
 .match-item .tile-big.word, .match-item .tile-big.sum { font-size: 2.3rem; }
-.match-item .tile-group.small { font-size: 1.35rem; max-width: 8.5rem; }
+.match.counting .match-col { width: 38%; }
+@media (max-width: 500px) { .match.counting .match-col { width: 43%; } }
+.match-group { display: grid; justify-content: center; justify-items: center; gap: 0.1rem 0.2rem; line-height: 1.1; --most: 9vw; }
+.match-group.c1 { grid-template-columns: auto; }
+.match-group.c2 { grid-template-columns: repeat(2, auto); }
+.match-group.c3 { grid-template-columns: repeat(3, auto); --most: 7.2vw; }
+.match-group.c4 { grid-template-columns: repeat(4, auto); --most: 5.4vw; }
+.match-group.c5 { grid-template-columns: repeat(5, auto); --most: 4.3vw; }
+.match-group.one-row { font-size: min(3.3rem, var(--most)); }
+.match-group.two-rows { font-size: min(2.1rem, var(--most)); }
+.match.n3 .match-group.two-rows { font-size: min(2.6rem, var(--most)); }
 .match-item.picked { border-color: var(--accent); background: var(--accent-soft); }
 .match-item.matched { border-color: var(--primary); background: var(--primary-soft); }
 .match-item.matched::after { background: var(--primary); }
