@@ -1,6 +1,6 @@
 # Pre-KG Activities
 
-A playful daily learning time for a **5-year-old**, about **25 minutes a day**.
+A playful daily learning time for a **5-year-old**, about **25 to 30 minutes a round**.
 Everything is **read aloud**, answers are **big picture tiles**, and he wins **stars and stickers**.
 It is built the same way as the Autism Activities app: plain HTML/CSS/JS, with progress saved in the browser and online.
 
@@ -9,19 +9,23 @@ It is built the same way as the Autism Activities app: plain HTML/CSS/JS, with p
 | # | Game | Time | What he practises |
 |---|------|------|-------------------|
 | 1 | 👋 Hello! | 1 min | Naming how he feels |
-| 2 | 🔤 Letter Fun | 4 min | Capital letters, first sounds (“apple starts with A”), small letters, first letter of short words |
-| 3 | ✏️ Trace It | 3 min | Fine motor skills: traces a big letter, its small letter and a number with his finger. The app checks that he stays on the dotted lines. One new letter each day, A to Z |
+| 2 | 🔤 Letter Fun | 4 min | Capital letters, first sounds (“apple starts with A”), small letters, rhymes, reading short words. The letter's **sound** is said in every letter question |
+| 3 | ✏️ Trace It | 3 min | Fine motor skills: traces a big letter, its small letter and a number with his finger. The app checks the tracing by itself when he lifts his finger. A new letter each round, A to Z |
 | 4 | 🔢 Number Fun | 4 min | Counting (to 20 at level 3), finding numbers, more/fewer, before/after, simple adding and taking away |
-| 5 | 🕺 Wiggle Break | 2 min | Animal moves (“hop like a kangaroo”) with count-along |
+| 5 | 🕺 Wiggle Break | 2 min | An animated child shows each move. A 5-second countdown, then the app counts along |
 | 6 | 🎨 Shapes & Colours | 3 min | Shapes, colours, colour + shape, biggest/smallest, shapes in real things, counting sides |
 | 7 | 🧩 Puzzle Time | 3 min | Patterns (what comes next?), odd one out, groups, what goes together |
-| 8 | 📚 Story Time | 5 min | Listens to a short picture story page by page, then answers questions (who, what, where, why, feelings) |
-| 9 | 🎁 Sticker Time | 1 min | Opens a present to win a sticker for his **Sticker Book** |
+| 8 | 🔗 Match It | 3 min | Draws a line between things that go together: hen and egg, letter and picture, number and group, opposites, rhymes (tapping one and then the other works too) |
+| 9 | 📚 Story Time | 5 min | Listens to a short picture story page by page, then answers questions (who, what, where, why, feelings). **🔄 Different story** changes to one he has not heard |
+| 10 | 🎁 Sticker Time | 1 min | Opens a present to win a sticker for his **Sticker Book** |
 
+- **No “Next” button:** each game goes on by itself when the voice has finished. In a story he can press ⏸ Wait.
+- **Fits the screen:** the games shrink to fit any tablet or phone, so there is no scrolling.
+- **More than one round a day:** after a round he can press **Play another round**, with new questions, stars and a sticker.
 - **Nothing repeats until everything has been used.** Each game has a fixed list of questions (`DECKS` in `js/app.js`). The
   app remembers what he has seen, on every device, and starts a list again only when all of it has been used. Questions
   come from his level and easier ones, never from harder levels. All stories are used before one comes again.
-- **24 picture stories** over 3 levels, in `js/content.js`.
+- **24 picture stories** over 3 levels, in `js/content.js`. The Wiggle Break animations are in `js/moves.js`.
 - **Gentle mistakes:** a wrong tap wobbles and says “Try again”, with a hint. After two tries the app shows the answer. A star is earned for each answer right on the first try and for each good tracing.
 - **Adapts by itself:** each skill has 3 levels. About 8 in 10 right on the first try moves it up; under half moves it down.
 - **🎮 Play one game**: on the home screen he can replay any single game as extra play. It doesn't change levels or stars.
@@ -92,4 +96,5 @@ Pictures need the online storage described above.
 ## Good to know
 - **Reset all progress** in the Parent area deletes it on every device.
 - Read-aloud uses the device's built-in voice. Chrome, Safari or Edge work best. On iPad, turn the silent switch off.
+- **Letter sounds** (`SOUNDS` in `js/app.js`) are spoken by the same voice, so they are syllables (“buh”, “muh”). Some spellings go wrong: “mmm” is read as letter names. Listen on his device after changing one.
 - **Adding content:** open `js/content.js`. For stories, copy an existing one and give it a new `id`. **The first answer option is always the correct one** (the app mixes the order). Stories about things he loves work best.

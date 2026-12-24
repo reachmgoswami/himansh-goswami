@@ -136,20 +136,42 @@ const CONTENT = {
     ["🥣", "bowl", "🥄", "spoon"], ["🧁", "cupcake", "🕯️", "candle"], ["🐔", "hen", "🥚", "egg"],
   ],
 
-  /* Wiggle break moves */
+  /* Match It: draw a line from each picture on the left to its partner on the right.
+     Every board has a level and pairs: [left picture, word, right picture, word]. In one board, each left picture
+     must fit only ONE picture on the right. (Boards with letters, numbers, rhymes... are made in app.js.) */
+  matches: [
+    { id: "g1", level: 1, pairs: [["🐔", "hen", "🥚", "egg"], ["🐶", "dog", "🦴", "bone"], ["🐝", "bee", "🍯", "honey"]] },
+    { id: "g2", level: 1, pairs: [["🧦", "sock", "👟", "shoe"], ["🔑", "key", "🔒", "lock"], ["🪥", "toothbrush", "🦷", "tooth"]] },
+    { id: "g3", level: 1, pairs: [["🌧️", "rain", "☂️", "umbrella"], ["🛏️", "bed", "😴", "sleep"], ["🥄", "spoon", "🥣", "bowl"]] },
+    { id: "g4", level: 1, pairs: [["🐒", "monkey", "🍌", "banana"], ["🐰", "rabbit", "🥕", "carrot"], ["🐭", "mouse", "🧀", "cheese"]] },
+    { id: "g5", level: 1, pairs: [["⚽", "ball", "🥅", "goal"], ["✏️", "pencil", "📄", "paper"], ["🕯️", "candle", "🎂", "cake"]] },
+    { id: "g6", level: 1, pairs: [["👶", "baby", "🍼", "bottle"], ["🐟", "fish", "💧", "water"], ["🐦", "bird", "🪺", "nest"]] },
+    { id: "c1", level: 1, title: "Match the same colour", pairs: [["🔴", "red", "🍎", "apple"], ["🟡", "yellow", "🍌", "banana"], ["🟢", "green", "🐸", "frog"]] },
+    { id: "c2", level: 1, title: "Match the same colour", pairs: [["🔵", "blue", "🐳", "whale"], ["🟠", "orange", "🥕", "carrot"], ["🟣", "purple", "🍇", "grapes"]] },
+    { id: "c3", level: 1, title: "Match the same colour", pairs: [["🟤", "brown", "🧸", "teddy"], ["⚪", "white", "🐑", "sheep"], ["🔴", "red", "🍓", "strawberry"]] },
+    { id: "h1", level: 2, title: "Where do they live?", pairs: [["🐦", "bird", "🪺", "nest"], ["🕷️", "spider", "🕸️", "web"], ["🐧", "penguin", "🧊", "ice"], ["🐪", "camel", "🏜️", "desert"]] },
+    { id: "p1", level: 2, title: "What do they need?", pairs: [["👨‍🚒", "firefighter", "🚒", "fire engine"], ["👩‍🍳", "cook", "🍳", "pan"], ["👩‍⚕️", "doctor", "💊", "medicine"], ["👨‍🌾", "farmer", "🚜", "tractor"]] },
+    { id: "p2", level: 2, title: "What do they need?", pairs: [["👩‍🚀", "astronaut", "🚀", "rocket"], ["👮", "police officer", "🚓", "police car"], ["👩‍🎨", "artist", "🎨", "paints"], ["👩‍🏫", "teacher", "📚", "books"]] },
+    { id: "f1", level: 2, title: "Where does it come from?", pairs: [["🥛", "milk", "🐄", "cow"], ["🍯", "honey", "🐝", "bee"], ["🥚", "egg", "🐔", "hen"], ["🧶", "wool", "🐑", "sheep"]] },
+    { id: "w1", level: 2, title: "What do you need today?", pairs: [["☀️", "sunny", "🕶️", "sunglasses"], ["🌧️", "rainy", "☂️", "umbrella"], ["❄️", "snowy", "🧣", "scarf"], ["💨", "windy", "🪁", "kite"]] },
+    { id: "b1", level: 2, title: "Where does it go?", pairs: [["👓", "glasses", "👀", "eyes"], ["🎧", "headphones", "👂", "ear"], ["🧤", "gloves", "✋", "hand"], ["👟", "shoe", "🦶", "foot"]] },
+  ],
+
+  /* Wiggle break moves. art: the animation in js/moves.js; every: how long one count takes (ms);
+     loop: how many counts one loop of the animation shows. */
   moves: [
-    { pic: "🐸", say: "Jump like a frog! Jump 5 times.", count: 5 },
-    { pic: "🦩", say: "Stand on one leg like a flamingo. Count to 5.", count: 5 },
-    { pic: "🐘", say: "Swing your arm like an elephant's trunk.", count: 6 },
-    { pic: "🦘", say: "Hop like a kangaroo! Hop 4 times.", count: 4 },
-    { pic: "🐻", say: "Stomp like a big bear! Stomp 6 times.", count: 6 },
-    { pic: "🦋", say: "Flap your arms like a butterfly.", count: 8 },
-    { pic: "🐍", say: "Wiggle like a snake! Wiggle, wiggle, wiggle.", count: 5 },
-    { pic: "🌟", say: "Do 5 star jumps!", count: 5 },
-    { pic: "🐢", say: "Walk slowly like a turtle.", count: 5 },
-    { pic: "🙆", say: "Reach up high to the sky, then touch your toes.", count: 3 },
-    { pic: "👏", say: "Clap your hands 5 times!", count: 5 },
-    { pic: "🌀", say: "Turn around in a slow circle.", count: 2 },
+    { pic: "🐸", say: "Jump like a frog! Jump 5 times.", count: 5, art: "frog", every: 1500, loop: 1 },
+    { pic: "🦩", say: "Stand on one leg like a flamingo. Count to 5.", count: 5, art: "flamingo", every: 1300, loop: 2 },
+    { pic: "🐘", say: "Swing your arm like an elephant's trunk.", count: 6, art: "trunk", every: 1400, loop: 1 },
+    { pic: "🦘", say: "Hop like a kangaroo! Hop 4 times.", count: 4, art: "kangaroo", every: 1300, loop: 1 },
+    { pic: "🐻", say: "Stomp like a big bear! Stomp 6 times.", count: 6, art: "bear", every: 1300, loop: 2 },
+    { pic: "🦋", say: "Flap your arms like a butterfly.", count: 8, art: "butterfly", every: 1200, loop: 1 },
+    { pic: "🐍", say: "Wiggle like a snake! Wiggle, wiggle, wiggle.", count: 5, art: "snake", every: 1300, loop: 1 },
+    { pic: "🌟", say: "Do 5 star jumps!", count: 5, art: "star", every: 1600, loop: 1 },
+    { pic: "🐢", say: "Walk slowly like a turtle.", count: 5, art: "turtle", every: 1500, loop: 2 },
+    { pic: "🙆", say: "Reach up high to the sky, then touch your toes.", count: 3, art: "reach", every: 3600, loop: 1 },
+    { pic: "👏", say: "Clap your hands 5 times!", count: 5, art: "clap", every: 1200, loop: 1 },
+    { pic: "🌀", say: "Turn around in a slow circle.", count: 2, art: "circle", every: 4000, loop: 1 },
   ],
 
   /* Stickers he can win */

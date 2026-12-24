@@ -163,6 +163,19 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px s
 .feedback .hint { background: var(--gentle-soft); padding: 0.4rem 0.8rem; border-radius: 14px; display: inline-block; }
 .next { display: flex; margin: 0.6rem auto 0; min-width: 12rem; }
 
+/* games: one compact top row, and room kept free for the feedback, so nothing jumps */
+.session-top { flex-wrap: nowrap; }
+.session-top .chips { margin: 0; flex: 1; }
+@media (max-width: 700px) { .session-top { flex-wrap: wrap; } .session-top .chips { order: 3; flex-basis: 100%; } }
+.fit #app { padding-bottom: 0.8rem; }
+.fit #stage .step-label { margin: 0; }
+.fit #stage .dots { margin: 0 0 0.4rem; }
+.fit #stage { padding-top: 0.9rem; padding-bottom: 0.9rem; }
+.fit #stage .feedback { min-height: 4.6rem; }
+.fit .card.narrow { margin-top: 0.6rem; margin-bottom: 0.6rem; }
+.fit .family-photo { max-height: 26vh; }
+.fit .family-photo img { max-height: 25vh; width: auto; max-width: 100%; }
+
 /* moods */
 .moods { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0.6rem; margin: 0.6rem 0; }
 .mood { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.7rem; border-radius: 18px; border: 3px solid var(--line); background: #fff; cursor: pointer; font-weight: bold; }
@@ -171,19 +184,57 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px s
 .mood-emoji { font-size: 3rem; }
 
 /* trace */
-.trace-wrap { position: relative; width: min(420px, 82vw, 55vh); aspect-ratio: 1; margin: 0.8rem auto; border-radius: var(--radius); border: 4px solid #d9cdf3; background: #fff; overflow: hidden; }
+.trace-wrap { position: relative; width: min(480px, 82vw, 46vh); aspect-ratio: 1; margin: 0.8rem auto; border-radius: var(--radius); border: 4px solid #d9cdf3; background: #fff; overflow: hidden; }
 .trace-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .trace-ink { touch-action: none; cursor: crosshair; }
 
+@media (orientation: landscape) and (min-width: 700px) {
+  .trace-row { display: flex; align-items: center; justify-content: center; gap: 1.2rem; }
+  .trace-row .trace-wrap { width: min(560px, 50vw, 60vh); margin: 0.4rem 0; }
+  .trace-side { width: 15rem; }
+}
+
 /* wiggle */
-.move { text-align: center; }
-.move-pic { font-size: 7rem; margin: 0.3rem 0; line-height: 1.1; display: inline-block; animation: wiggle 1.2s ease-in-out infinite; }
-@keyframes wiggle { 0%, 100% { transform: rotate(-8deg) translateY(0); } 50% { transform: rotate(8deg) translateY(-14px); } }
-.count-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; }
-.count-dots span { width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--line); transition: background 0.2s, transform 0.2s; }
+.move { display: flex; justify-content: center; align-items: center; gap: 1.5rem; }
+.move-pic { font-size: 2.6rem; }
+.move-stage { flex: 0 1 auto; background: linear-gradient(#e6f5ff 0 78%, #dff3d3 78%); border: 3px solid #cfe6f5; border-radius: var(--radius); overflow: hidden; }
+.move-figure { display: block; width: min(20rem, 50vw); height: auto; }
+.move-side { display: flex; flex-direction: column; align-items: center; min-width: 11rem; }
+.move-label { font-weight: bold; font-size: 1.2rem; margin: 0 0 0.5rem; }
+.move-clock { width: 7rem; height: 7rem; border-radius: 50%; display: grid; place-items: center; font-size: 3.6rem; font-weight: bold; line-height: 1; color: var(--accent); background: var(--accent-soft); border: 6px solid var(--accent); }
+.move-clock.go { color: #fff; background: var(--primary); border-color: var(--primary-dark); }
+.count-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.4rem; margin: 0.8rem 0; max-width: 12rem; }
+.count-dots span { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--line); transition: background 0.2s, transform 0.2s; }
 .count-dots span.on { background: var(--sun); transform: scale(1.2); }
 
+/* match it */
+.match { position: relative; display: flex; justify-content: space-between; max-width: 760px; margin: 0.6rem auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.match-col { display: flex; flex-direction: column; gap: 0.7rem; width: 32%; }
+.match-item { position: relative; display: flex; align-items: center; justify-content: center; height: 5.9rem; padding: 0.3rem; border: 4px solid var(--line); border-radius: 18px; background: #fff; cursor: pointer; touch-action: none; }
+.match.n3 .match-item { height: 7.2rem; }
+.fit #stage .match + .feedback { min-height: 2.6rem; }
+.match-item::after { content: ""; position: absolute; top: 50%; width: 1.1rem; height: 1.1rem; margin-top: -0.55rem; border-radius: 50%; background: var(--accent); border: 3px solid #fff; }
+.match-item[data-s="l"]::after { right: -0.7rem; }
+.match-item[data-s="r"]::after { left: -0.7rem; }
+.match-item > * { pointer-events: none; }
+.match-item .tile-emoji { font-size: 3rem; }
+.match-item .tile-pic { gap: 0; }
+.match-item .tile-big { font-size: 3.2rem; }
+.match-item .tile-big.word, .match-item .tile-big.sum { font-size: 2.3rem; }
+.match-item .tile-group.small { font-size: 1.35rem; max-width: 8.5rem; }
+.match-item.picked { border-color: var(--accent); background: var(--accent-soft); }
+.match-item.matched { border-color: var(--primary); background: var(--primary-soft); }
+.match-item.matched::after { background: var(--primary); }
+.match-item.hint-glow { animation: glow 1.2s infinite; border-color: var(--primary); }
+.match-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.match-lines line { stroke-width: 9; stroke-linecap: round; }
+.match-lines .draw { stroke: var(--accent); }
+.match-lines .good { stroke: var(--primary); }
+.match-lines .bad { stroke: #f08a5d; stroke-dasharray: 4 14; }
+
 /* story */
+.story-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.story-nav { align-items: center; }
 .page { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; background: #fffaf0; border: 3px solid #ffe3a3; border-radius: var(--radius); padding: 1.2rem; max-width: 720px; margin: 0 auto; }
 .page-pic { font-size: 6rem; margin: 0; line-height: 1.15; letter-spacing: 0.1em; }
 .page-text { display: flex; align-items: center; gap: 0.8rem; }
