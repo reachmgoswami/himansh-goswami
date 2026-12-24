@@ -11,7 +11,7 @@ It is built the same way as the Autism Activities app: plain HTML/CSS/JS, with p
 | 1 | 👋 Hello! | 1 min | Naming how he feels |
 | 2 | 🔤 Letter Fun | 4 min | Capital letters, first sounds (“apple starts with A”), small letters, first letter of short words |
 | 3 | ✏️ Trace It | 3 min | Fine motor skills: traces a big letter, its small letter and a number with his finger. The app checks that he stays on the dotted lines. One new letter each day, A to Z |
-| 4 | 🔢 Number Fun | 4 min | Counting, finding numbers, more/fewer, before/after, simple adding and taking away |
+| 4 | 🔢 Number Fun | 4 min | Counting (to 20 at level 3), finding numbers, more/fewer, before/after, simple adding and taking away |
 | 5 | 🕺 Wiggle Break | 2 min | Animal moves (“hop like a kangaroo”) with count-along |
 | 6 | 🎨 Shapes & Colours | 3 min | Shapes, colours, colour + shape, biggest/smallest, shapes in real things, counting sides |
 | 7 | 🧩 Puzzle Time | 3 min | Patterns (what comes next?), odd one out, groups, what goes together |
@@ -21,7 +21,7 @@ It is built the same way as the Autism Activities app: plain HTML/CSS/JS, with p
 - **Nothing repeats until everything has been used.** Each game has a fixed list of questions (`DECKS` in `js/app.js`). The
   app remembers what he has seen, on every device, and starts a list again only when all of it has been used. Questions
   come from his level and easier ones, never from harder levels. All stories are used before one comes again.
-- **12 picture stories** over 3 levels, in `js/content.js`.
+- **24 picture stories** over 3 levels, in `js/content.js`.
 - **Gentle mistakes:** a wrong tap wobbles and says “Try again”, with a hint. After two tries the app shows the answer. A star is earned for each answer right on the first try and for each good tracing.
 - **Adapts by itself:** each skill has 3 levels. About 8 in 10 right on the first try moves it up; under half moves it down.
 - **🎮 Play one game**: on the home screen he can replay any single game as extra play. It doesn't change levels or stars.

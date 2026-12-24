@@ -345,6 +345,19 @@ const DECKS = {
         options: [f, ...others("abcdefghijklmnoprstuvwz".split(""), 3, [f, f === "c" ? "k" : f])].map((x) => ({ view: T.big(x), label: x })),
         explain: `${f.toUpperCase()}, ${word}! ${cap(word)} starts with ${f.toUpperCase()}.`, hint: `Say it slowly: ${word}.` };
     } })),
+    // Reading: the word is not read aloud until he has answered, and the pictures have no words.
+    ...C.cvc.map(([emo, word]) => ({ key: `rd:${word}`, topic: "read", levels: [3], make: () => ({
+      prompt: "Read the word. Find the picture.", say: "Can you read this word? Find the picture.", note: `“${word}”`,
+      visual: h("div", { class: "visual" }, h("span", { class: "cvc" }, word)),
+      options: [[emo, word], ...others(C.cvc.filter(([, w]) => w !== word), 3, [])].map(([e, w]) => ({ view: T.emoji(e), log: w })),
+      explain: `${cap(word)}! You read ${word}.`, hint: "Say each letter's sound, then push the sounds together." }) })),
+    ...C.rhymes.flatMap((row) => row.map(([emo, word]) => ({ key: `rh:${word}`, topic: "rhyme", levels: [2, 3], make() {
+      const right = pickOne(row.filter((x) => x[1] !== word)), wrong = others(C.rhymes, 2, [row]).map(pickOne);
+      return { prompt: `What rhymes with ${word}?`, say: `${word}. Which one rhymes with ${word}? Is it ${shuffle([right, ...wrong]).map((x) => x[1]).join(", or ")}?`,
+        visual: h("div", { class: "visual" }, T.pic(emo, word)),
+        options: [right, ...wrong].map(([e, w]) => ({ view: T.pic(e, w), label: w })),
+        explain: `${cap(word)}, ${right[1]}! They rhyme.`, hint: "Rhyming words sound the same at the end." };
+    } }))),
   ],
 
   numbers: [
@@ -356,16 +369,24 @@ const DECKS = {
     ...range(1, 10).map((n) => ({ key: `fn:${n}`, topic: `fn${n}`, levels: n <= 5 ? [1, 2] : [2], make: (level) => ({
       prompt: `Find the number ${n}`, say: `Can you find the number ${n}?`,
       options: numOptions(n, 0, level === 1 ? 5 : 10), explain: `That's number ${n}!` }) })),
+    // 11 to 20 (level 3). Each number is counted with a few different pictures.
+    ...range(11, 20).flatMap((n) => C.countables.filter((_, i) => (i + n) % 4 === 0).map(([emo, word]) => ({ key: `cn:${n}:${word}`, topic: "count to 20", look: word, levels: [3], make: () => ({
+      prompt: `How many ${word}?`, note: emo.repeat(n), say: `Let's count the ${word}. How many are there?`,
+      visual: h("div", { class: "visual" }, T.group(emo, n, "count many")),
+      options: numOptions(n, 8, 20), explain: `There are ${n} ${word}!`, hint: "Touch each one and count. Go along one row, then the next." }) }))),
+    ...range(11, 20).map((n) => ({ key: `fn:${n}`, topic: "find to 20", levels: [3], make: () => ({
+      prompt: `Find the number ${n}`, say: `Can you find the number ${n}?`,
+      options: numOptions(n, 10, 20), explain: `That's number ${n}!` }) })),
     ...range(1, 7).flatMap((a) => range(a + 1, 8).flatMap((b) => [true, false].map((more) => ({ key: `${more ? "mo" : "fe"}:${a}:${b}`, topic: more ? "more" : "fewer", levels: [2, 3], make() {
       const [emo, word] = pickOne(C.countables), ans = more ? b : a, other = more ? a : b;
       return { prompt: `Which group has ${more ? "MORE" : "FEWER"} ${word}?`, say: `Which group has ${more ? "more" : "fewer"} ${word}?`,
         options: [ans, other].map((x) => ({ view: T.group(emo, x, "small"), label: String(x) })),
         explain: `${ans} is ${more ? "more" : "fewer"} than ${other}.` };
     } })))),
-    ...range(1, 9).map((n) => ({ key: `af:${n}`, topic: "after", levels: [2, 3], make: () => ({
+    ...range(1, 19).map((n) => ({ key: `af:${n}`, topic: "after", levels: n <= 9 ? [2, 3] : [3], make: () => ({
       prompt: `What number comes after ${n}?`, say: `What number comes after ${n}?`,
       visual: h("div", { class: "visual number-line" }, T.big(String(n)), T.big("➜"), T.big("?", "gap")),
-      options: numOptions(n + 1, 0, 11), explain: `${n}, ${n + 1}! ${n + 1} comes after ${n}.`, hint: "Count up: one, two, three…" }) })),
+      options: numOptions(n + 1, 0, n <= 9 ? 11 : 20), explain: `${n}, ${n + 1}! ${n + 1} comes after ${n}.`, hint: "Count up: one, two, three…" }) })),
     ...range(2, 10).map((n) => ({ key: `be:${n}`, topic: "before", levels: [3], make: () => ({
       prompt: `What number comes before ${n}?`, say: `What number comes before ${n}?`,
       visual: h("div", { class: "visual number-line" }, T.big("?", "gap"), T.big("➜"), T.big(String(n))),
@@ -431,6 +452,11 @@ const DECKS = {
       return set.flatMap((a) => set.filter((b) => b !== a).flatMap((b) => [pat([a, b], 1), pat([a, b, b], 2), pat([a, a, b], 2),
         ...set.filter((c) => c !== a && c !== b).map((c) => pat([a, b, c], 3))]));
     }),
+    ...C.opposites.flatMap((pair) => [pair, [pair[1], pair[0]]].map(([a, z]) => ({ key: `op:${a[1]}`, topic: "opposites", levels: [2, 3], make: () => ({
+      prompt: `What is the opposite of ${a[1]}?`, say: `What is the opposite of ${a[1]}?`,
+      visual: h("div", { class: "visual" }, T.pic(a[0], a[1])),
+      options: [z, ...others(C.opposites, 2, [pair]).map(pickOne)].map(([e, w]) => ({ view: T.pic(e, w), label: w })),
+      explain: `${cap(a[1])} and ${z[1]} are opposites!`, hint: "Opposites are as different as can be." }) }))),
     // (Not "animals" with a sea animal as the odd one: a fish is an animal too.)
     ...C.groups.flatMap((g1) => C.groups.filter((g2) => g2 !== g1 && !(g1.name === "animals" && g2.name === "sea animals")).map((g2) => ({ key: `oo:${g1.name}:${g2.name}`, topic: "odd one out", levels: [1, 2, 3], make() {
       const same = shuffle(g1.items).slice(0, 3), odd = pickOne(g2.items);
@@ -1397,10 +1423,10 @@ function renderParent() {
   const levelSelect = (k) => h("select", { "aria-label": `${SKILLS[k].name} level`, onchange: (e) => { state.skills[k].level = +e.target.value; state.skills[k].history = []; save(); } },
     [1, 2, 3].map((l) => h("option", { value: l, selected: state.skills[k].level === l }, `Level ${l}`)));
   const LEVEL_NOTES = {
-    letters: "1: find capital letters · 2: first sounds, small letters · 3: picture ↔ letter, first letter of short words",
-    numbers: "1: count and find 1–5 · 2: count to 10, more/fewer, before/after · 3: simple adding and taking away",
-    shapes: "1: basic shapes and colours · 2: more shapes, colour + shape · 3: shapes in real things, sizes, sides",
-    thinking: "1: AB patterns, odd one out · 2: AAB/ABB patterns, groups · 3: ABC patterns, what goes together",
+    letters: "1: find capital letters · 2: first sounds, small letters, rhymes · 3: picture ↔ letter, reading short words",
+    numbers: "1: count and find 1–5 · 2: count to 10, more/fewer, before/after · 3: numbers to 20, simple adding and taking away",
+    shapes: "1: basic shapes and colours · 2: more shapes, colour + shape · 3: shapes in real things, sizes, counting sides",
+    thinking: "1: AB patterns, odd one out · 2: AAB/ABB patterns, groups, opposites · 3: ABC patterns, what goes together",
     story: "1: who/what/where · 2: order of events, feelings · 3: why, and what might happen next",
   };
 

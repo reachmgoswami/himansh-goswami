@@ -1,14 +1,15 @@
 /*
   Pre-KG Activities — content
   ---------------------------
-  Most questions (letters, numbers, shapes, patterns) are made up fresh every day
-  by the app from the lists below, so there is always something new.
+  The questions (letters, numbers, shapes, puzzles) are built from the lists below
+  (see DECKS in app.js). None comes again until all of them have been used.
   Stories are written by hand. RULE: in every story question the FIRST option is
   the correct answer (the app mixes the order). Add new items at the END of a list.
 */
 
 const CONTENT = {
-  /* Picture words for each letter. The first word is used most. */
+  /* Picture words for each letter. The first word is used most.
+     Vowels use their short sound (insect, not ice cream), as children learn those first. */
   letters: {
     A: [["🍎", "apple"], ["🐜", "ant"], ["🚑", "ambulance"]],
     B: [["🍌", "banana"], ["🐻", "bear"], ["⚽", "ball"]],
@@ -18,31 +19,60 @@ const CONTENT = {
     F: [["🐟", "fish"], ["🐸", "frog"], ["🦶", "foot"]],
     G: [["🍇", "grapes"], ["🐐", "goat"], ["🎁", "gift"]],
     H: [["🏠", "house"], ["🎩", "hat"], ["🐴", "horse"]],
-    I: [["🍦", "ice cream"], ["🦎", "iguana"]],
-    J: [["🧃", "juice"], ["🤹", "juggler"], ["🕹️", "joystick"]],
+    I: [["🪲", "insect"], ["🤒", "ill"]],
+    J: [["🧃", "juice"], ["👖", "jeans"], ["🫙", "jar"]],
     K: [["🪁", "kite"], ["🔑", "key"], ["🦘", "kangaroo"]],
     L: [["🦁", "lion"], ["🍋", "lemon"], ["🍃", "leaf"]],
     M: [["🌙", "moon"], ["🐒", "monkey"], ["🍄", "mushroom"]],
     N: [["👃", "nose"], ["🥜", "nuts"], ["🪺", "nest"]],
-    O: [["🐙", "octopus"], ["🦉", "owl"], ["🍊", "orange"]],
+    O: [["🐙", "octopus"], ["🍊", "orange"], ["🦦", "otter"]],
     P: [["🐷", "pig"], ["🐧", "penguin"], ["🍕", "pizza"]],
     Q: [["👑", "queen"]],
     R: [["🌈", "rainbow"], ["🐇", "rabbit"], ["🚀", "rocket"]],
     S: [["☀️", "sun"], ["⭐", "star"], ["🐍", "snake"]],
     T: [["🐯", "tiger"], ["🌳", "tree"], ["🍅", "tomato"]],
-    U: [["☂️", "umbrella"], ["🦄", "unicorn"]],
+    U: [["☂️", "umbrella"], ["⬆️", "up"]],
     V: [["🎻", "violin"], ["🚐", "van"], ["🌋", "volcano"]],
     W: [["🍉", "watermelon"], ["🐋", "whale"], ["⌚", "watch"]],
     X: [["🩻", "x-ray"]],
-    Y: [["🪀", "yo-yo"], ["🧶", "yarn"]],
+    Y: [["🪀", "yo-yo"], ["🥱", "yawn"], ["🟡", "yellow"]],
     Z: [["🦓", "zebra"], ["0️⃣", "zero"]],
   },
 
-  /* Short words with a picture, for "what is the first letter?" (level 3) */
+  /* Short words with a picture, for "what is the first letter?" and "read this word" (level 3) */
   cvc: [
     ["🐱", "cat"], ["🐶", "dog"], ["☀️", "sun"], ["🎩", "hat"], ["🐷", "pig"], ["🚌", "bus"],
     ["🛏️", "bed"], ["🦊", "fox"], ["🐔", "hen"], ["📦", "box"], ["🦇", "bat"], ["🗺️", "map"],
     ["🚐", "van"], ["🖊️", "pen"], ["☕", "cup"], ["🐛", "bug"], ["🥅", "net"], ["🐀", "rat"],
+    ["🪵", "log"], ["🦵", "leg"], ["🕸️", "web"], ["🥜", "nut"], ["🗑️", "bin"], ["🐜", "ant"],
+  ],
+
+  /* Words that rhyme: every word in a row rhymes with the others in that row */
+  rhymes: [
+    [["🐱", "cat"], ["🎩", "hat"], ["🦇", "bat"], ["🐀", "rat"]],
+    [["🐶", "dog"], ["🐸", "frog"], ["🪵", "log"]],
+    [["🐝", "bee"], ["🌳", "tree"], ["🔑", "key"]],
+    [["🚗", "car"], ["⭐", "star"], ["🫙", "jar"]],
+    [["🐐", "goat"], ["⛵", "boat"], ["🧥", "coat"]],
+    [["🌙", "moon"], ["🥄", "spoon"], ["🎈", "balloon"]],
+    [["🦊", "fox"], ["📦", "box"], ["🧦", "socks"]],
+    [["🐍", "snake"], ["🎂", "cake"]],
+    [["🐻", "bear"], ["🪑", "chair"], ["🍐", "pear"]],
+    [["🏠", "house"], ["🐭", "mouse"]],
+    [["🛏️", "bed"], ["🍞", "bread"], ["🔴", "red"]],
+    [["🐔", "hen"], ["🖊️", "pen"]],
+    [["🤴", "king"], ["💍", "ring"]],
+    [["🐛", "bug"], ["☕", "mug"]],
+    [["🦆", "duck"], ["🚚", "truck"]],
+    [["👃", "nose"], ["🌹", "rose"]],
+  ],
+
+  /* Opposites. Each pair is asked both ways round. */
+  opposites: [
+    [["🔥", "hot"], ["🧊", "cold"]], [["☀️", "day"], ["🌙", "night"]], [["😊", "happy"], ["😢", "sad"]],
+    [["⬆️", "up"], ["⬇️", "down"]], [["🐘", "big"], ["🐭", "small"]], [["🐇", "fast"], ["🐢", "slow"]],
+    [["👶", "young"], ["👴", "old"]], [["📢", "loud"], ["🤫", "quiet"]], [["🟢", "go"], ["🛑", "stop"]],
+    [["👍", "yes"], ["👎", "no"]], [["⬅️", "left"], ["➡️", "right"]], [["🔓", "open"], ["🔒", "closed"]],
   ],
 
   /* Things to count, and a word for them */
@@ -73,7 +103,7 @@ const CONTENT = {
     { id: "rectangle", name: "rectangle", level: 2, sides: 4 },
     { id: "oval", name: "oval", level: 2, sides: 0 },
     { id: "diamond", name: "diamond", level: 2, sides: 4 },
-    { id: "hexagon", name: "hexagon", level: 3, sides: 6 },
+    { id: "hexagon", name: "hexagon", level: 3 },
   ],
 
   /* Real things that look like a shape (level 3) */
@@ -91,10 +121,10 @@ const CONTENT = {
     { name: "animals", items: ["🐶", "🐱", "🐰", "🐻", "🦁", "🐯", "🐮", "🐷"] },
     { name: "things that go", items: ["🚗", "🚌", "🚲", "✈️", "🚂", "🚀", "🚁", "⛵"] },
     { name: "clothes", items: ["👕", "👖", "🧦", "🧢", "👗", "🧥", "🧤", "👟"] },
-    { name: "vegetables", items: ["🥕", "🥦", "🌽", "🥒", "🍅", "🧅", "🥔", "🫑"] },
+    { name: "vegetables", items: ["🥕", "🥦", "🌽", "🥒", "🥬", "🧅", "🥔", "🫑"] },
     { name: "toys", items: ["🧸", "🪀", "🪁", "⚽", "🎈", "🧩", "🎲", "🪅"] },
     { name: "sea animals", items: ["🐟", "🐙", "🦀", "🐬", "🐳", "🦈", "🐢", "🦑"] },
-    { name: "weather", items: ["☀️", "🌧️", "❄️", "🌈", "⛅", "⚡", "🌪️", "🌙"] },
+    { name: "weather", items: ["☀️", "🌧️", "❄️", "🌈", "⛅", "⚡", "🌪️", "☁️"] },
   ],
 
   /* Things that go together, for "which one goes with…?" (level 3) */
@@ -282,7 +312,7 @@ const CONTENT = {
       ],
       questions: [
         { q: "What did they use for the snowman's nose?", o: [["🥕", "a carrot"], ["🍌", "a banana"], ["🪨", "a stone"]] },
-        { q: "Why did the snowman melt?", o: [["☀️", "the sun was hot"], ["🐶", "a dog ate it"], ["🌧️", "it was windy"]] },
+        { q: "Why did the snowman melt?", o: [["☀️", "the sun was hot"], ["🐶", "a dog ate it"], ["💨", "it was windy"]] },
         { q: "What was left of the snowman?", o: [["💧", "a puddle, carrot and scarf"], ["⛄", "a big snowman"], ["🧊", "a block of ice"]] },
         { q: "Why did Noah keep the scarf and carrot?", o: [["📦", "to make a new snowman next winter"], ["🍽️", "to eat them"], ["🗑️", "to throw them away"]] },
       ],
@@ -317,6 +347,195 @@ const CONTENT = {
         { q: "Where did Omar leave his teddy?", o: [["🪑", "on the bench"], ["🛝", "on the slide"], ["🚗", "in the car"]] },
         { q: "Why did Omar cry at bedtime?", o: [["🧸", "his teddy was lost"], ["🌙", "it was dark"], ["🤕", "he was hurt"]] },
         { q: "What could Omar do next time?", o: [["🤗", "keep his teddy with him"], ["🛝", "go on the slide more"], ["🍦", "eat ice cream"]] },
+      ],
+    },
+    // More stories (level 1)
+    {
+      id: "s13", level: 1, title: "Kitty and the Box",
+      pages: [
+        { pic: "📦", text: "A big box comes to the house." },
+        { pic: "🐱📦", text: "Kitty jumps in the box. She likes it!" },
+        { pic: "🐱😴", text: "Kitty goes to sleep in the box. Purr, purr." },
+        { pic: "👧🐱", text: "\"Where is Kitty?\" says Sara. Peekaboo! Kitty pops out!" },
+      ],
+      questions: [
+        { q: "What does Kitty jump in?", o: [["📦", "a box"], ["🛁", "a bath"], ["🚗", "a car"]] },
+        { q: "What does Kitty do in the box?", o: [["😴", "she sleeps"], ["🍽️", "she eats"], ["🎤", "she sings"]] },
+        { q: "Who looks for Kitty?", o: [["👧", "Sara"], ["👵", "Grandma"], ["🐶", "a dog"]] },
+      ],
+    },
+    {
+      id: "s14", level: 1, title: "The Red Bus",
+      pages: [
+        { pic: "👦🚌", text: "Adam and Mum get on a big red bus." },
+        { pic: "🚌🐪", text: "Adam looks out of the window. He sees a camel!" },
+        { pic: "🚌🏗️", text: "Then he sees a very tall crane." },
+        { pic: "🦁👦", text: "The bus stops at the zoo. \"Hooray!\" says Adam." },
+      ],
+      questions: [
+        { q: "What does Adam ride on?", o: [["🚌", "a bus"], ["🚲", "a bike"], ["✈️", "a plane"]] },
+        { q: "Which animal does Adam see from the window?", o: [["🐪", "a camel"], ["🐘", "an elephant"], ["🐟", "a fish"]] },
+        { q: "Where does the bus stop?", o: [["🦁", "at the zoo"], ["🏖️", "at the beach"], ["🏫", "at school"]] },
+      ],
+    },
+    {
+      id: "s15", level: 1, title: "Good Night, Farm",
+      pages: [
+        { pic: "🌙🚜", text: "It is night on the farm. The moon is out." },
+        { pic: "🐮😴", text: "The cow says moo and goes to sleep." },
+        { pic: "🐑😴", text: "The sheep says baa and goes to sleep." },
+        { pic: "🦆🎶", text: "But the little duck says, \"Quack! One more song, please!\"" },
+      ],
+      questions: [
+        { q: "What time is it on the farm?", o: [["🌙", "night"], ["☀️", "morning"], ["🍽️", "lunch time"]] },
+        { q: "Who says moo?", o: [["🐮", "the cow"], ["🐑", "the sheep"], ["🦆", "the duck"]] },
+        { q: "What does the duck want?", o: [["🎶", "one more song"], ["🍞", "some bread"], ["🏊", "a swim"]] },
+      ],
+    },
+    {
+      id: "s16", level: 1, title: "Ben's Blue Balloon",
+      pages: [
+        { pic: "👦🎈", text: "Ben has a big blue balloon." },
+        { pic: "💨🎈", text: "The wind blows. Whoosh! The balloon flies away." },
+        { pic: "🐦🎈", text: "Up, up, up it goes, past a bird." },
+        { pic: "🌳🎈", text: "It stops in a small tree. Dad gets it down. Thank you, Dad!" },
+      ],
+      questions: [
+        { q: "What does Ben have?", o: [["🎈", "a balloon"], ["🪁", "a kite"], ["⚽", "a ball"]] },
+        { q: "What makes the balloon fly away?", o: [["💨", "the wind"], ["🐶", "a dog"], ["🌧️", "the rain"]] },
+        { q: "Who gets the balloon down?", o: [["👨", "Dad"], ["🐦", "a bird"], ["👶", "a baby"]] },
+      ],
+    },
+
+    // More stories (level 2)
+    {
+      id: "s17", level: 2, title: "Hana Builds a Tower",
+      pages: [
+        { pic: "👧🧱", text: "Hana wants to build a tower as tall as her." },
+        { pic: "🧱🧱", text: "First she puts the small blocks at the bottom and the big blocks on top." },
+        { pic: "💥", text: "Crash! The tower falls down. Hana feels cross." },
+        { pic: "👧💡", text: "She takes a deep breath. \"I will put the big blocks at the bottom,\" she says." },
+        { pic: "🧱👏", text: "This time the tower stays up. It is as tall as Hana!" },
+      ],
+      questions: [
+        { q: "What does Hana build?", o: [["🧱", "a tower"], ["🚗", "a car"], ["🚤", "a boat"]] },
+        { q: "How did Hana feel when the tower fell?", o: [["😠", "cross"], ["😄", "happy"], ["😴", "sleepy"]] },
+        { q: "What did she do FIRST when she felt cross?", o: [["🌬️", "took a deep breath"], ["🏃", "ran away"], ["🗑️", "threw the blocks away"]] },
+        { q: "Where did she put the big blocks the second time?", o: [["⬇️", "at the bottom"], ["⬆️", "on top"], ["📦", "in a box"]] },
+      ],
+    },
+    {
+      id: "s18", level: 2, title: "The Caterpillar's Surprise",
+      pages: [
+        { pic: "🐛🍃", text: "A little green caterpillar eats leaves all day. Munch, munch, munch." },
+        { pic: "🐛😋", text: "She gets bigger and bigger." },
+        { pic: "🌿😴", text: "Next, she makes a cosy little case around herself and rests inside." },
+        { pic: "⏳", text: "Many days go by. Everything is quiet." },
+        { pic: "🦋", text: "Then the case opens. Out comes a beautiful butterfly!" },
+      ],
+      questions: [
+        { q: "What does the caterpillar eat?", o: [["🍃", "leaves"], ["🍕", "pizza"], ["🐟", "fish"]] },
+        { q: "What did she do FIRST?", o: [["🍃", "ate leaves"], ["😴", "rested in the case"], ["🦋", "flew away"]] },
+        { q: "What comes out at the end?", o: [["🦋", "a butterfly"], ["🐝", "a bee"], ["🐦", "a bird"]] },
+        { q: "What can she do now that she could not do before?", o: [["☁️", "fly"], ["🍃", "eat"], ["😴", "sleep"]] },
+      ],
+    },
+    {
+      id: "s19", level: 2, title: "Yusuf's First Day at School",
+      pages: [
+        { pic: "👦🎒", text: "Today is Yusuf's first day at school. His tummy feels funny." },
+        { pic: "👩👋", text: "Mum gives him a hug. \"I will be back after lunch,\" she says." },
+        { pic: "👩‍🏫🎨", text: "The teacher shows Yusuf the paints. He paints a big yellow sun." },
+        { pic: "👦👧", text: "At playtime, a girl called Maya says, \"Do you want to play?\"" },
+        { pic: "👩😊", text: "When Mum comes back, Yusuf says, \"Can I come again tomorrow?\"" },
+      ],
+      questions: [
+        { q: "How did Yusuf feel in the morning?", o: [["😟", "worried"], ["😠", "angry"], ["😴", "sleepy"]] },
+        { q: "What did Yusuf paint?", o: [["☀️", "a sun"], ["🐱", "a cat"], ["🏠", "a house"]] },
+        { q: "Who asked Yusuf to play?", o: [["👧", "Maya"], ["👩‍🏫", "the teacher"], ["👩", "Mum"]] },
+        { q: "How did Yusuf feel at the end?", o: [["😄", "happy"], ["😢", "sad"], ["😨", "scared"]] },
+      ],
+    },
+    {
+      id: "s20", level: 2, title: "Beep the Little Robot",
+      pages: [
+        { pic: "🤖🧹", text: "Beep is a little robot. He helps to tidy the house." },
+        { pic: "🤖🧸", text: "First, Beep puts the teddy in the toy box." },
+        { pic: "🤖🧦", text: "Then he puts the sock in the teapot. Oh no, Beep!" },
+        { pic: "👧😂", text: "Lina laughs and laughs. \"Socks go in the drawer, Beep!\"" },
+        { pic: "🤖👍", text: "Now Beep puts the sock in the drawer. \"Beep beep! I am learning!\"" },
+      ],
+      questions: [
+        { q: "What is Beep?", o: [["🤖", "a robot"], ["🐶", "a dog"], ["👦", "a boy"]] },
+        { q: "What did Beep put away FIRST?", o: [["🧸", "the teddy"], ["🧦", "the sock"], ["📚", "the books"]] },
+        { q: "What was the funny mistake?", o: [["🫖", "a sock in the teapot"], ["🧸", "a teddy in the toy box"], ["🛁", "a hat in the bath"]] },
+        { q: "Where should socks go?", o: [["🗄️", "in the drawer"], ["🫖", "in the teapot"], ["🌳", "in a tree"]] },
+      ],
+    },
+
+    // More stories (level 3)
+    {
+      id: "s21", level: 3, title: "The Two Kites",
+      pages: [
+        { pic: "👦👧🪁", text: "Zaid and Noor made two kites. Zaid's kite was very big. Noor's kite was small and light." },
+        { pic: "👦😄", text: "\"Mine is the biggest, so it will fly the highest,\" said Zaid." },
+        { pic: "🪁🌱", text: "But there was only a little wind. The big kite was too heavy. It bumped along the grass." },
+        { pic: "🪁☁️", text: "Noor's little kite went up and up, all the way to the clouds." },
+        { pic: "👧🤝👦", text: "\"Come and hold the string with me,\" said Noor. They flew the little kite together." },
+      ],
+      questions: [
+        { q: "Whose kite flew high?", o: [["👧", "Noor's little kite"], ["👦", "Zaid's big kite"], ["🚫", "no kite"]] },
+        { q: "Why did the big kite not fly?", o: [["🏋️", "it was too heavy"], ["🌧️", "it was raining"], ["✂️", "the string was cut"]] },
+        { q: "What kind thing did Noor do?", o: [["🤝", "she shared her kite"], ["😂", "she laughed at Zaid"], ["🏠", "she went home"]] },
+        { q: "What does Zaid know now?", o: [["🪁", "the biggest is not always the best"], ["🌳", "kites grow on trees"], ["🌙", "kites fly only at night"]] },
+      ],
+    },
+    {
+      id: "s22", level: 3, title: "The Thirsty Bird",
+      pages: [
+        { pic: "🐦☀️", text: "It was a very hot day. A little bird was thirsty." },
+        { pic: "🐦🫙", text: "She found a tall jar with some water in it. But the water was too low. She could not reach it." },
+        { pic: "🐦🤔", text: "She did not give up. She looked around and saw some small stones." },
+        { pic: "🪨🫙", text: "She dropped the stones in the jar, one by one. Plop! Plop! The water came up and up." },
+        { pic: "🐦💧", text: "At last she could reach the water. She had a long, cool drink." },
+      ],
+      questions: [
+        { q: "What did the bird want?", o: [["💧", "a drink"], ["🍞", "some bread"], ["😴", "a nap"]] },
+        { q: "Why could she not drink at first?", o: [["🫙", "the water was too low"], ["🔥", "the water was too hot"], ["🐱", "a cat was there"]] },
+        { q: "What made the water come up?", o: [["🪨", "the stones"], ["🌧️", "the rain"], ["💨", "the wind"]] },
+        { q: "What kind of bird was she?", o: [["💡", "clever"], ["🦥", "lazy"], ["😠", "angry"]] },
+      ],
+    },
+    {
+      id: "s23", level: 3, title: "Tara Tells the Truth",
+      pages: [
+        { pic: "👧⚽", text: "Tara was playing with a ball inside the house. Mum had said, \"Only play ball outside.\"" },
+        { pic: "🪴💥", text: "Bump! The ball hit Mum's plant. The pot broke." },
+        { pic: "👧🤔", text: "Nobody saw. Tara thought, \"I could say the cat did it.\"" },
+        { pic: "👧👩", text: "But Tara went to Mum and said, \"It was me. I am sorry.\"" },
+        { pic: "👩🤗", text: "Mum gave her a hug. \"Thank you for telling the truth. Let's find a new pot together.\"" },
+      ],
+      questions: [
+        { q: "What broke the pot?", o: [["⚽", "the ball"], ["🐱", "the cat"], ["💨", "the wind"]] },
+        { q: "Where should Tara play ball?", o: [["🌳", "outside"], ["🛏️", "in the bedroom"], ["🍳", "in the kitchen"]] },
+        { q: "What did Tara tell Mum?", o: [["🙋", "\"It was me\""], ["🐱", "\"The cat did it\""], ["🤐", "nothing"]] },
+        { q: "Why did Mum give Tara a hug?", o: [["💛", "she told the truth"], ["🎂", "it was her birthday"], ["🏆", "she won a game"]] },
+      ],
+    },
+    {
+      id: "s24", level: 3, title: "Rocket to the Moon",
+      pages: [
+        { pic: "👦👧📦", text: "On a rainy day, Sami and Layla could not go to the park." },
+        { pic: "📦🖍️", text: "They found a big box. They drew buttons and windows on it. Now it was a rocket!" },
+        { pic: "🚀", text: "\"Five, four, three, two, one, blast off!\" They closed their eyes and flew to the moon." },
+        { pic: "🌙👽", text: "On the moon, a friendly alien gave them moon biscuits. They tasted just like Dad's biscuits." },
+        { pic: "👨🍪", text: "\"Who wants more?\" said Dad. Sami and Layla opened their eyes and laughed." },
+      ],
+      questions: [
+        { q: "Why did they stay at home?", o: [["🌧️", "it was raining"], ["🌙", "it was night"], ["🤒", "they were ill"]] },
+        { q: "What was the rocket made from?", o: [["📦", "a big box"], ["🪨", "stones"], ["🛏️", "a bed"]] },
+        { q: "Did they really go to the moon?", o: [["💭", "no, they were pretending"], ["🚀", "yes, in a real rocket"], ["✈️", "yes, in a plane"]] },
+        { q: "Who gave them the biscuits, really?", o: [["👨", "Dad"], ["👽", "an alien"], ["🐶", "the dog"]] },
       ],
     },
   ],
