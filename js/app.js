@@ -890,6 +890,13 @@ function bumpStars() {
 }
 
 /* ---------------- the picture question ---------------- */
+// A quick extra tap as the screen changes must not answer the new screen: ignore taps for its first half second.
+function ignoreEarlyTaps(el) {
+  const until = Date.now() + 500;
+  for (const ev of ["pointerdown", "click"]) el.addEventListener(ev, (e) => { if (Date.now() < until) { e.stopPropagation(); e.preventDefault(); } }, true);
+  return el;
+}
+
 function askQuestion(container, q, done) {
   const order = shuffle(q.options.map((_, i) => i));
   let wrong = 0, finished = false;
@@ -944,7 +951,7 @@ function askQuestion(container, q, done) {
   const section = h("section", { class: "question" },
     h("div", { class: "q-head" }, h("h2", {}, q.prompt), sayBtn(q.say || q.prompt)),
     q.visual || null,
-    h("div", { class: `tiles n${tiles.length}` }, tiles),
+    ignoreEarlyTaps(h("div", { class: `tiles n${tiles.length}` }, tiles)),
     feedback);
   container.append(section);
   autoSay(q.say || q.prompt);
@@ -986,7 +993,7 @@ function stepMatch(stage, onDone) {
       s === "l" ? b.pairs[i].left() : b.pairs[i].right());
     const L = b.pairs.map((_, i) => item(i, "l")), R = [];
     right.forEach((i) => { R[i] = item(i, "r"); });
-    const box = h("div", { class: `match n${n}` }, h("div", { class: "match-col" }, L), h("div", { class: "match-col" }, right.map((i) => R[i])));
+    const box = ignoreEarlyTaps(h("div", { class: `match n${n}` }, h("div", { class: "match-col" }, L), h("div", { class: "match-col" }, right.map((i) => R[i]))));
     if (box.querySelector(".match-group")) box.classList.add("counting"); // wider boxes
     box.append(svg);
     const feedback = h("div", { class: "feedback", "aria-live": "polite" });
@@ -1085,13 +1092,13 @@ function stepMatch(stage, onDone) {
 
 /* ---------------- step: hello ---------------- */
 function moodPicker(onPick) {
-  return h("div", { class: "moods" }, MOODS.map((m) =>
+  return ignoreEarlyTaps(h("div", { class: "moods" }, MOODS.map((m) =>
     h("button", { class: "mood", type: "button", onclick: (e) => {
       e.currentTarget.parentElement.querySelectorAll(".mood").forEach((x) => x.classList.remove("picked"));
       e.currentTarget.classList.add("picked");
       sfx.pop();
       onPick(m);
-    } }, h("span", { class: "mood-emoji", "aria-hidden": "true" }, m.emoji), m.label)));
+    } }, h("span", { class: "mood-emoji", "aria-hidden": "true" }, m.emoji), m.label))));
 }
 function stepHello(stage) {
   const step = stepById("hello");
@@ -1407,7 +1414,7 @@ function stepStickers(stage) {
     setTimeout(() => { if (moods.isConnected && !cur.moodEnd) finish(); }, 45000); // he has gone: finish without it
   };
   if (cur.sticker) return feeling();
-  const giftRow = h("div", { class: "gifts" }, choices.map((s) =>
+  const giftRow = ignoreEarlyTaps(h("div", { class: "gifts" }, choices.map((s) =>
     h("button", { class: "gift", type: "button", "aria-label": "Mystery present", onclick: (e) => {
       if (cur.sticker) return;
       cur.sticker = s; save();
@@ -1417,7 +1424,7 @@ function stepStickers(stage) {
       sfx.fanfare(); confetti(30, [s, "✨", "⭐"]);
       speak("Wow! A new sticker for your sticker book!");
       whenQuiet(giftRow, feeling, { min: 2500 });
-    } }, "🎁")));
+    } }, "🎁"))));
   stage.append(stepTitle(step),
     h("p", { class: "stars-big center" }, `⭐ ${stars}`),
     h("div", { class: "q-head center-row" }, h("h2", {}, "Pick a present!"), sayBtn(say)),

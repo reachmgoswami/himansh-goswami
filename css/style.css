@@ -59,7 +59,7 @@ button { font: inherit; color: inherit; }
 }
 .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--line); }
 .btn.primary { background: var(--primary); border-color: var(--primary-dark); color: #fff; box-shadow: 0 4px 0 var(--primary-dark); }
-.btn.primary:hover { background: var(--primary-dark); }
+@media (hover: hover) { .btn.primary:hover { background: var(--primary-dark); } }
 .btn.big { font-size: 1.15rem; min-height: 3.6rem; padding: 0.7rem 1.8rem; }
 .btn.danger { color: #b42318; border-color: #f3c7c2; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -72,7 +72,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px s
   flex: none; width: 3rem; height: 3rem; border-radius: 50%;
   border: 3px solid #d9cdf3; background: var(--accent-soft); cursor: pointer; font-size: 1.3rem;
 }
-.speak:hover { border-color: var(--accent); }
+@media (hover: hover) { .speak:hover { border-color: var(--accent); } }
 
 /* home */
 .hello-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
@@ -81,7 +81,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px s
 .stat b { font-size: 1.6rem; }
 .stat span { font-size: 0.85rem; color: var(--muted); }
 .stat-btn { cursor: pointer; background: var(--accent-soft); border-color: #d9cdf3; }
-.stat-btn:hover { border-color: var(--accent); }
+@media (hover: hover) { .stat-btn:hover { border-color: var(--accent); } }
 .path { list-style: none; padding: 0; margin: 0.4rem 0; display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
 .path li { display: flex; flex-direction: column; align-items: center; width: 6.2rem; padding: 0.5rem 0.3rem; border-radius: 18px; background: #fff; border: 3px solid var(--line); text-align: center; }
 .path li.done { opacity: 0.55; }
@@ -94,7 +94,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px s
 .free summary { cursor: pointer; font-weight: bold; color: var(--accent); font-size: 1.05rem; }
 .play-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.6rem; margin-top: 0.7rem; }
 .play-tile { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.8rem; border-radius: 18px; border: 3px solid var(--line); background: #fff; cursor: pointer; font-weight: bold; }
-.play-tile:hover { border-color: var(--accent); background: var(--accent-soft); }
+@media (hover: hover) { .play-tile:hover { border-color: var(--accent); background: var(--accent-soft); } }
 .play-icon { font-size: 2.2rem; }
 
 /* session */
@@ -133,7 +133,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px s
   border-radius: var(--radius); border: 4px solid var(--line); background: #fff; cursor: pointer;
   box-shadow: 0 6px 0 var(--line); transition: transform 0.1s;
 }
-.tile:hover:not(:disabled) { border-color: var(--accent); }
+/* No :hover look on anything he taps in a game: an iPad keeps it on the spot last tapped, so the next screen would look answered. */
 .tile:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 var(--line); }
 .tile:disabled { cursor: default; }
 .tile.correct { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 6px 0 #b5e6c6; animation: pop 0.45s; }
@@ -179,7 +179,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px s
 /* moods */
 .moods { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0.6rem; margin: 0.6rem 0; }
 .mood { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.7rem; border-radius: 18px; border: 3px solid var(--line); background: #fff; cursor: pointer; font-weight: bold; }
-.mood:hover { border-color: var(--accent); }
 .mood.picked { border-color: var(--primary); background: var(--primary-soft); }
 .mood-emoji { font-size: 3rem; }
 
