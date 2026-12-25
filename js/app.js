@@ -914,6 +914,7 @@ function askQuestion(container, q, done) {
   function finish() {
     finished = true;
     tiles.forEach((b) => (b.disabled = true));
+    if (q.onAnswered) q.onAnswered();
     whenQuiet(section, () => done(wrong === 0, entry()), { min: shown ? 3000 : 1800 });
   }
   function choose(i, b) {
@@ -1364,15 +1365,41 @@ function stepStory(stage, { storyId, onDone, onChange }) {
     autoSay(msg);
     whenQuiet(box, questions, { min: 5000, gap: 1500 });
   };
+  // While answering, he can look at the story again and come back to the same question. It does not count as a mistake.
+  // Here the pages do not turn by themselves: he looks for the answer at his own speed.
+  const lookBack = (q) => {
+    const kept = [...stage.childNodes];
+    const show = (to) => {
+      page = to;
+      const pg = story.pages[page];
+      stopSpeaking();
+      stage.replaceChildren(
+        h("div", { class: "story-top" }, h("h2", {}, "❓ ", q.q), h("button", { class: "btn primary", onclick: back }, "Back to the question")),
+        h("div", { class: "page" },
+          h("p", { class: "page-pic", "aria-hidden": "true" }, pg.pic),
+          h("div", { class: "page-text" }, h("p", {}, pg.text), sayBtn(pg.text, "Read this page again"))),
+        h("div", { class: "row center-row story-nav" },
+          h("button", { class: "btn", disabled: page === 0, "aria-label": "Page before", onclick: () => { sfx.pop(); show(page - 1); } }, "⬅"),
+          h("span", { class: "muted" }, `Page ${page + 1} of ${story.pages.length}`),
+          h("button", { class: "btn", disabled: page === story.pages.length - 1, "aria-label": "Next page", onclick: () => { sfx.pop(); show(page + 1); } }, "➡")));
+      autoSay(pg.text);
+    };
+    const back = () => { sfx.pop(); stopSpeaking(); stage.replaceChildren(...kept); ignoreEarlyTaps(stage); autoSay(q.q); };
+    sfx.pop();
+    show(page);
+  };
   const questions = () => {
     let idx = 0;
+    page = 0;
     const show = () => {
       const q = story.questions[idx];
-      stage.replaceChildren(stepTitle(step), progressDots(story.questions.length, idx));
+      const lookBtn = h("button", { class: "btn small", onclick: () => lookBack(q) }, "📖 Look at the story");
+      stage.replaceChildren(h("div", { class: "story-top" }, stepTitle(step), lookBtn), progressDots(story.questions.length, idx));
       askQuestion(stage, {
         prompt: q.q, say: q.q,
         options: q.o.map(([e, w]) => ({ view: T.pic(e, w), label: w })),
-        explain: `${cap(q.o[0][1])}!`, hint: "Think about the story.",
+        explain: `${cap(q.o[0][1])}!`, hint: "Tap the book to look at the story again.",
+        onAnswered: () => { lookBtn.disabled = true; },
       }, (ok, entry) => {
         pending.push(ok);
         pendingLog.push({ step: "story", ...entry });

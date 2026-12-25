@@ -16,7 +16,7 @@ It is built the same way as the Autism Activities app: plain HTML/CSS/JS, with p
 | 6 | 🎨 Shapes & Colours | 3 min | Shapes, colours, colour + shape, biggest/smallest, shapes in real things, counting sides |
 | 7 | 🧩 Puzzle Time | 3 min | Patterns (what comes next?), odd one out, groups, what goes together |
 | 8 | 🔗 Match It | 3 min | Draws a line between things that go together: hen and egg, letter and picture, number and group, opposites, rhymes (tapping one and then the other works too) |
-| 9 | 📚 Story Time | 5 min | Listens to a short picture story page by page, then answers questions (who, what, where, why, feelings). **🔄 Different story** changes to one he has not heard |
+| 9 | 📚 Story Time | 5 min | Listens to a short picture story page by page, then answers questions (who, what, where, why, feelings). **🔄 Different story** changes to one he has not heard. In the questions, **📖 Look at the story** opens the pages again and then goes back to the same question |
 | 10 | 🎁 Sticker Time | 1 min | Opens a present to win a sticker for his **Sticker Book** |
 
 - **No “Next” button:** each game goes on by itself when the voice has finished. In a story he can press ⏸ Wait.

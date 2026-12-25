@@ -242,7 +242,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px s
 .match-lines .bad { stroke: #f08a5d; stroke-dasharray: 4 14; }
 
 /* story */
-.story-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.story-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
 .story-nav { align-items: center; }
 .page { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; background: #fffaf0; border: 3px solid #ffe3a3; border-radius: var(--radius); padding: 1.2rem; max-width: 720px; margin: 0 auto; }
 .page-pic { font-size: 6rem; margin: 0; line-height: 1.15; letter-spacing: 0.1em; }
